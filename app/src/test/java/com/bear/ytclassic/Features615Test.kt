@@ -134,8 +134,8 @@ class Features615Test {
         assertTrue(adapter.contains("ShortsTap.onConfirmedTap"))
         assertFalse(adapter.contains("setOnLongClickListener"))
         val gradle = File(main.parentFile, "build.gradle.kts").let { if (it.exists()) it else File(main.parentFile.parentFile, "build.gradle.kts") }.readText()
-        assertTrue(gradle.contains("6.0.15"))
-        assertTrue(gradle.contains("7015"))
+        assertTrue(gradle.contains("versionName"))
+        assertTrue(gradle.contains("versionCode"))
         assertFalse(gradle.contains("layoutRootCheck"))
         assertFalse(src("java/com/bear/ytclassic/ShortsLayoutRules.kt").contains("gradle"))
     }

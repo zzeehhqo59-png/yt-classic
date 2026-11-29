@@ -32,13 +32,7 @@ object ShortsMenu {
             dlg.dismiss()
             actions.hideUi()
         }
-        val ccText = v.findViewById<TextView>(R.id.menuCcText)
         val hasCc = meta?.hasCaptions == true
-        ccText.text = when {
-            !hasCc -> "คำบรรยายแทนเสียง"
-            ShortsPlayback.ccOn -> "คำบรรยายแทนเสียง  ·  เปิด"
-            else -> "คำบรรยายแทนเสียง  ·  ปิด"
-        }
         v.findViewById<View>(R.id.menuCc).setOnClickListener {
             if (hasCc) {
                 ShortsPlayback.setCaptions(!ShortsPlayback.ccOn)
@@ -48,8 +42,8 @@ object ShortsMenu {
             }
             dlg.dismiss()
         }
-        val qLabel = ShortsClip.qualityMenuLabel(ShortsPlayback.userPickedQuality, meta?.height ?: 0)
-        v.findViewById<TextView>(R.id.menuQualityText).text = "คุณภาพ  ·  " + qLabel.ifEmpty { "อัตโนมัติ" }
+        val shownH = if (ShortsPlayback.userPickedQuality) (meta?.height ?: 0) else ShortsPlayback.playingHeight()
+        v.findViewById<TextView>(R.id.menuQualityValue).text = ShortsClip.qualityMenuLabel(ShortsPlayback.userPickedQuality, shownH)
         v.findViewById<View>(R.id.menuQuality).setOnClickListener {
             dlg.dismiss()
             pickQuality(c, meta, actions)
@@ -83,7 +77,7 @@ object ShortsMenu {
             Toast.makeText(c, "ยังไม่มีตัวเลือกคุณภาพ", Toast.LENGTH_SHORT).show()
             return
         }
-        val choices = ShortsClip.qualityChoices(heights, meta?.autoIndex ?: 0)
+        val choices = ShortsClip.qualityChoices(heights, meta?.autoIndex ?: 0, ShortsPlayback.playingHeight())
         val labels = choices.map { it.label }.toTypedArray()
         val current = if (ShortsPlayback.userPickedQuality) meta?.qualityIndex ?: -1 else -1
         val checked = choices.indexOfFirst { it.index == current }.coerceAtLeast(0)

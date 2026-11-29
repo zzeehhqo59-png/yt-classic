@@ -29,13 +29,14 @@ fun android.content.Context.isNight() =
  * so the top bar sits below the clock and the bottom nav above the gesture/nav bar.
  * [enabled] lets the watch page drop the padding while fullscreen.
  */
-fun View.padForSystemBars(enabled: () -> Boolean = { true }) {
+fun View.padForSystemBars(enabled: () -> Boolean = { true }, top: () -> Boolean = { true }) {
     val l = paddingLeft; val t = paddingTop; val r = paddingRight; val b = paddingBottom
     ViewCompat.setOnApplyWindowInsetsListener(this) { v, insets ->
         if (enabled()) {
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            v.setPadding(l + bars.left, t + bars.top, r + bars.right, b + maxOf(bars.bottom, ime.bottom))
+            val topPad = if (top()) t + bars.top else t
+            v.setPadding(l + bars.left, topPad, r + bars.right, b + maxOf(bars.bottom, ime.bottom))
         } else v.setPadding(l, t, r, b)
         WindowInsetsCompat.CONSUMED
     }

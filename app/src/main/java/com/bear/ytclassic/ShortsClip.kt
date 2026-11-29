@@ -16,18 +16,26 @@ object ShortsClip {
 
     fun countLabel(n: Long): String = if (n <= 0) "" else Fmt.shortNum(n)
 
+    /**
+     * A height that can be shown in the UI. [Playback.AUTO] (Int.MAX_VALUE) and 0
+     * are sentinels in the quality list, not real pixel heights.
+     */
+    fun displayedHeight(height: Int): Int? = height.takeIf { it in 1..4320 }
+
     fun qualityMenuLabel(userPicked: Boolean, height: Int): String {
-        val p = if (height > 0) "${height}p" else ""
-        return if (!userPicked && p.isNotEmpty()) "อัตโนมัติ ($p)" else p.ifEmpty { "อัตโนมัติ" }
+        val p = displayedHeight(height)?.let { "${it}p" }.orEmpty()
+        return if (!userPicked) {
+            if (p.isNotEmpty()) "อัตโนมัติ ($p)" else "อัตโนมัติ"
+        } else p.ifEmpty { "อัตโนมัติ" }
     }
 
-    fun qualityChoices(heights: List<Int>, autoIndex: Int): List<QualityChoice> {
+    fun qualityChoices(heights: List<Int>, autoIndex: Int, playingHeight: Int = 0): List<QualityChoice> {
         if (heights.isEmpty()) return emptyList()
-        val autoH = heights.getOrNull(autoIndex)?.takeIf { it > 0 }
+        val autoH = displayedHeight(playingHeight) ?: displayedHeight(heights.getOrNull(autoIndex) ?: 0)
         val out = ArrayList<QualityChoice>(heights.size + 1)
         out += QualityChoice("อัตโนมัติ" + (autoH?.let { " (${it}p)" } ?: ""), index = -1)
         heights.forEachIndexed { i, h ->
-            if (h > 0) out += QualityChoice("${h}p", index = i)
+            if (displayedHeight(h) != null) out += QualityChoice("${h}p", index = i)
         }
         return out
     }

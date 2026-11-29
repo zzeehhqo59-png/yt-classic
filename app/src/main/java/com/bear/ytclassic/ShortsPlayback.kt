@@ -39,7 +39,7 @@ object ShortsPlayback {
         val autoIndex: Int = 0,
         val hasCaptions: Boolean = false,
     ) {
-        val height: Int get() = heights.getOrNull(qualityIndex) ?: 0
+        val height: Int get() = ShortsClip.displayedHeight(heights.getOrNull(qualityIndex) ?: 0) ?: 0
     }
 
     private val prepared = LinkedHashMap<String, ShortsPrepare.Result>()
@@ -60,6 +60,9 @@ object ShortsPlayback {
         val p = current ?: return 0L to 0L
         return p.currentPosition to p.duration.coerceAtLeast(0L)
     }
+
+    /** Resolved video height from the current ExoPlayer, or 0 if not yet known / not a real height. */
+    fun playingHeight(): Int = ShortsClip.displayedHeight(current?.videoFormat?.height ?: 0) ?: 0
 
     fun toggleMute(): Boolean {
         muted = !muted

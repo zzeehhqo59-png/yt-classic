@@ -25,11 +25,13 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 class MainActivity : YtActivity() {
+    private var shortsTabOn = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         edgeToEdge(lightBars = true)
         setContentView(R.layout.activity_main)
-        findViewById<View>(R.id.root).padForSystemBars()
+        findViewById<View>(R.id.root).padForSystemBars(top = { !shortsTabOn })
         findViewById<ImageButton>(R.id.btnSearch).setOnClickListener {
             startActivity(Intent(this, SearchActivity::class.java))
         }
@@ -42,6 +44,7 @@ class MainActivity : YtActivity() {
         nav.setOnItemSelectedListener { show(it.itemId); true }
         nav.setOnItemReselectedListener { if (it.itemId == R.id.nav_home) (supportFragmentManager.findFragmentByTag("home") as? HomeFragment)?.scrollTop() }
         if (savedInstanceState == null) show(R.id.nav_home)
+        else applyShortsFullscreen(nav.selectedItemId == R.id.nav_shorts)
         handleTab(intent)
         WatchNav.consumeIntent(this, intent)
         lifecycleScope.launch {
@@ -81,6 +84,14 @@ class MainActivity : YtActivity() {
             else -> HomeFragment()
         }, tag)
         tx.commit()
+        applyShortsFullscreen(id == R.id.nav_shorts)
+    }
+
+    /** Hide the main "YT Classic" app bar so the Shorts tab is edge-to-edge under the status bar. */
+    private fun applyShortsFullscreen(on: Boolean) {
+        shortsTabOn = on
+        findViewById<View>(R.id.topBar).visibility = if (on) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.root).requestApplyInsets()
     }
 }
 

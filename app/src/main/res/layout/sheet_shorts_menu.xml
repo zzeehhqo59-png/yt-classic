@@ -18,13 +18,19 @@
       android:layout_width="match_parent"
       android:layout_height="52dp"
       android:gravity="center_vertical"
-      android:paddingStart="20dp"
-      android:paddingEnd="20dp"
+      android:paddingStart="16dp"
+      android:paddingEnd="12dp"
       android:background="?attr/selectableItemBackground">
+    <ImageView
+        android:layout_width="24dp"
+        android:layout_height="24dp"
+        android:src="@drawable/ic_shorts_desc"
+        android:importantForAccessibility="no"/>
     <TextView
-      android:id="@+id/menuDescText"
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_marginStart="20dp"
         android:text="คำอธิบายเกี่ยวกับวิดีโอ"
         android:textColor="#FFFFFFFF"
         android:textSize="16sp"/>
@@ -34,12 +40,19 @@
       android:layout_width="match_parent"
       android:layout_height="52dp"
       android:gravity="center_vertical"
-      android:paddingStart="20dp"
-      android:paddingEnd="20dp"
+      android:paddingStart="16dp"
+      android:paddingEnd="12dp"
       android:background="?attr/selectableItemBackground">
+    <ImageView
+        android:layout_width="24dp"
+        android:layout_height="24dp"
+        android:src="@drawable/ic_shorts_clear"
+        android:importantForAccessibility="no"/>
     <TextView
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_marginStart="20dp"
         android:text="ล้างหน้าจอ"
         android:textColor="#FFFFFFFF"
         android:textSize="16sp"/>
@@ -49,13 +62,19 @@
       android:layout_width="match_parent"
       android:layout_height="52dp"
       android:gravity="center_vertical"
-      android:paddingStart="20dp"
-      android:paddingEnd="20dp"
+      android:paddingStart="16dp"
+      android:paddingEnd="12dp"
       android:background="?attr/selectableItemBackground">
+    <ImageView
+        android:layout_width="24dp"
+        android:layout_height="24dp"
+        android:src="@drawable/ic_cc"
+        android:importantForAccessibility="no"/>
     <TextView
-      android:id="@+id/menuCcText"
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_marginStart="20dp"
         android:text="คำบรรยายแทนเสียง"
         android:textColor="#FFFFFFFF"
         android:textSize="16sp"/>
@@ -65,28 +84,53 @@
       android:layout_width="match_parent"
       android:layout_height="52dp"
       android:gravity="center_vertical"
-      android:paddingStart="20dp"
-      android:paddingEnd="20dp"
+      android:paddingStart="16dp"
+      android:paddingEnd="12dp"
       android:background="?attr/selectableItemBackground">
+    <ImageView
+        android:layout_width="24dp"
+        android:layout_height="24dp"
+        android:src="@drawable/ic_settings"
+        android:importantForAccessibility="no"/>
     <TextView
-      android:id="@+id/menuQualityText"
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_marginStart="20dp"
         android:text="คุณภาพ"
         android:textColor="#FFFFFFFF"
         android:textSize="16sp"/>
+    <TextView
+        android:id="@+id/menuQualityValue"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="2dp"
+        android:textColor="#FFB0B0B0"
+        android:textSize="14sp"/>
+    <ImageView
+        android:layout_width="20dp"
+        android:layout_height="20dp"
+        android:src="@drawable/ic_chevron_right"
+        android:importantForAccessibility="no"/>
   </LinearLayout>
   <LinearLayout
       android:id="@+id/menuHide"
       android:layout_width="match_parent"
       android:layout_height="52dp"
       android:gravity="center_vertical"
-      android:paddingStart="20dp"
-      android:paddingEnd="20dp"
+      android:paddingStart="16dp"
+      android:paddingEnd="12dp"
       android:background="?attr/selectableItemBackground">
+    <ImageView
+        android:layout_width="24dp"
+        android:layout_height="24dp"
+        android:src="@drawable/ic_shorts_hide"
+        android:importantForAccessibility="no"/>
     <TextView
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_marginStart="20dp"
         android:text="ไม่สนใจ"
         android:textColor="#FFFFFFFF"
         android:textSize="16sp"/>
@@ -96,12 +140,19 @@
       android:layout_width="match_parent"
       android:layout_height="52dp"
       android:gravity="center_vertical"
-      android:paddingStart="20dp"
-      android:paddingEnd="20dp"
+      android:paddingStart="16dp"
+      android:paddingEnd="12dp"
       android:background="?attr/selectableItemBackground">
+    <ImageView
+        android:layout_width="24dp"
+        android:layout_height="24dp"
+        android:src="@drawable/ic_shorts_hide_channel"
+        android:importantForAccessibility="no"/>
     <TextView
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_marginStart="20dp"
         android:text="ไม่ต้องแนะนำช่องนี้"
         android:textColor="#FFFFFFFF"
         android:textSize="16sp"/>
