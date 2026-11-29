@@ -1,119 +1,133 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/shortsRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:orientation="vertical"
     android:background="#000000"
     android:fitsSystemWindows="false">
 
-  <androidx.viewpager2.widget.ViewPager2
-      android:id="@+id/shortsPager"
+  <View
+      android:id="@+id/shortsStatusStrip"
       android:layout_width="match_parent"
-      android:layout_height="match_parent"
-      android:orientation="vertical"/>
+      android:layout_height="0dp"
+      android:background="#000000"
+      android:importantForAccessibility="no"/>
 
-  <LinearLayout
-      android:id="@+id/shortsTopBar"
+  <FrameLayout
       android:layout_width="match_parent"
-      android:layout_height="wrap_content"
-      android:orientation="horizontal"
-      android:gravity="center_vertical"
-      android:paddingStart="16dp"
-      android:paddingEnd="4dp"
-      android:paddingTop="8dp"
-      android:paddingBottom="8dp">
+      android:layout_height="0dp"
+      android:layout_weight="1">
 
-    <TextView
-        android:id="@+id/shortsTopTitle"
-        android:layout_width="0dp"
+    <androidx.viewpager2.widget.ViewPager2
+        android:id="@+id/shortsPager"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"/>
+
+    <LinearLayout
+        android:id="@+id/shortsTopBar"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_weight="1"
-        android:text="Shorts"
-        android:textColor="#FFFFFFFF"
-        android:textSize="22sp"
-        android:textStyle="bold"
-        android:shadowColor="#80000000"
-        android:shadowDx="0"
-        android:shadowDy="1"
-        android:shadowRadius="3"/>
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="16dp"
+        android:paddingEnd="4dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp">
 
-    <ImageButton
-        android:id="@+id/shortsMute"
-        android:layout_width="44dp"
-        android:layout_height="44dp"
-        android:background="?attr/selectableItemBackgroundBorderless"
-        android:src="@drawable/ic_volume_up"
-        android:contentDescription="ปิดเสียง"
-        android:padding="10dp"/>
+      <TextView
+          android:id="@+id/shortsTopTitle"
+          android:layout_width="0dp"
+          android:layout_height="wrap_content"
+          android:layout_weight="1"
+          android:text="Shorts"
+          android:textColor="#FFFFFFFF"
+          android:textSize="22sp"
+          android:textStyle="bold"
+          android:shadowColor="#80000000"
+          android:shadowDx="0"
+          android:shadowDy="1"
+          android:shadowRadius="3"/>
 
-    <ImageButton
-        android:id="@+id/shortsSearch"
-        android:layout_width="44dp"
-        android:layout_height="44dp"
-        android:background="?attr/selectableItemBackgroundBorderless"
-        android:src="@drawable/ic_search"
-        android:contentDescription="ค้นหา"
-        android:padding="10dp"/>
+      <ImageButton
+          android:id="@+id/shortsMute"
+          android:layout_width="44dp"
+          android:layout_height="44dp"
+          android:background="?attr/selectableItemBackgroundBorderless"
+          android:src="@drawable/ic_volume_up"
+          android:contentDescription="ปิดเสียง"
+          android:padding="10dp"/>
 
-    <ImageButton
-        android:id="@+id/shortsMore"
-        android:layout_width="44dp"
-        android:layout_height="44dp"
-        android:background="?attr/selectableItemBackgroundBorderless"
-        android:src="@drawable/ic_more_vert"
-        android:contentDescription="เพิ่มเติม"
-        android:padding="10dp"/>
-  </LinearLayout>
+      <ImageButton
+          android:id="@+id/shortsSearch"
+          android:layout_width="44dp"
+          android:layout_height="44dp"
+          android:background="?attr/selectableItemBackgroundBorderless"
+          android:src="@drawable/ic_search"
+          android:contentDescription="ค้นหา"
+          android:padding="10dp"/>
 
-  <ProgressBar
-      android:id="@+id/progress"
-      android:layout_width="40dp"
-      android:layout_height="40dp"
-      android:layout_gravity="center"
-      android:indeterminateTint="#FF0000"
-      android:visibility="gone"/>
+      <ImageButton
+          android:id="@+id/shortsMore"
+          android:layout_width="44dp"
+          android:layout_height="44dp"
+          android:background="?attr/selectableItemBackgroundBorderless"
+          android:src="@drawable/ic_more_vert"
+          android:contentDescription="เพิ่มเติม"
+          android:padding="10dp"/>
+    </LinearLayout>
 
-  <LinearLayout
-      android:id="@+id/errorBox"
-      android:layout_width="match_parent"
-      android:layout_height="wrap_content"
-      android:layout_gravity="center"
-      android:orientation="vertical"
-      android:gravity="center"
-      android:padding="24dp"
-      android:visibility="gone">
-    <TextView
-        android:id="@+id/errorText"
-        android:layout_width="wrap_content"
+    <ProgressBar
+        android:id="@+id/progress"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:layout_gravity="center"
+        android:indeterminateTint="#FF0000"
+        android:visibility="gone"/>
+
+    <LinearLayout
+        android:id="@+id/errorBox"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:orientation="vertical"
         android:gravity="center"
-        android:textColor="#CCFFFFFF"
-        android:textSize="15sp"/>
-    <Button
-        android:id="@+id/btnRetry"
-        style="@style/Widget.MaterialComponents.Button.TextButton"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:text="@string/retry"
-        android:textColor="#FFFFFFFF"/>
-  </LinearLayout>
+        android:padding="24dp"
+        android:visibility="gone">
+      <TextView
+          android:id="@+id/errorText"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:gravity="center"
+          android:textColor="#CCFFFFFF"
+          android:textSize="15sp"/>
+      <Button
+          android:id="@+id/btnRetry"
+          style="@style/Widget.MaterialComponents.Button.TextButton"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="8dp"
+          android:text="@string/retry"
+          android:textColor="#FFFFFFFF"/>
+    </LinearLayout>
 
-  <LinearLayout
-      android:id="@+id/emptyBox"
-      android:layout_width="match_parent"
-      android:layout_height="wrap_content"
-      android:layout_gravity="center"
-      android:orientation="vertical"
-      android:gravity="center"
-      android:padding="24dp"
-      android:visibility="gone">
-    <TextView
-        android:id="@+id/emptyText"
-        android:layout_width="wrap_content"
+    <LinearLayout
+        android:id="@+id/emptyBox"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:orientation="vertical"
         android:gravity="center"
-        android:textColor="#CCFFFFFF"
-        android:textSize="15sp"/>
-  </LinearLayout>
-</FrameLayout>
+        android:padding="24dp"
+        android:visibility="gone">
+      <TextView
+          android:id="@+id/emptyText"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:gravity="center"
+          android:textColor="#CCFFFFFF"
+          android:textSize="15sp"/>
+    </LinearLayout>
+  </FrameLayout>
+</LinearLayout>

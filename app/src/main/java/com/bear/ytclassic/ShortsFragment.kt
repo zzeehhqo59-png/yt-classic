@@ -7,7 +7,7 @@ import android.view.ViewGroup
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 
-/** Bottom-nav Shorts tab: same vertical feed as [ShortsActivity], loaded from [ShortsFeed]. */
+/** Bottom-nav Shorts tab: same vertical feed as [ShortsActivity]. */
 class ShortsFragment : Fragment() {
     private var controller: ShortsController? = null
 
@@ -23,7 +23,6 @@ class ShortsFragment : Fragment() {
         try {
             val c = ShortsController(view.findViewById(R.id.shortsRoot), viewLifecycleOwner.lifecycleScope)
             activity?.window?.let { c.attachWindow(it) }
-            c.loadFeed()
             controller = c
         } catch (e: Throwable) {
             // Inflation already succeeded; replace with the Thai error so the tab stays up.
@@ -33,6 +32,16 @@ class ShortsFragment : Fragment() {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
                 ))
             }
+        }
+    }
+
+    /** Called after the tab is shown. Loads a pending [ShortsSession] or the discover feed. */
+    fun openFromNav() {
+        val c = controller ?: return
+        val session = ShortsSession.take()
+        when {
+            session != null -> c.load(session.items, session.index, session.pager, fromSession = true)
+            c.showingSession || !c.loadStarted -> c.loadFeed()
         }
     }
 
@@ -58,7 +67,9 @@ class ShortsFragment : Fragment() {
 
     private fun onVisible() {
         ShortsPlayback.setActive(true)
-        controller?.onResume()
+        val c = controller
+        if (c != null && !c.loadStarted && !ShortsSession.pending) c.loadFeed()
+        c?.onResume()
     }
 
     private fun onInvisible() {

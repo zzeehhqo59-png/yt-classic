@@ -65,9 +65,28 @@ class MainActivity : YtActivity() {
         if (!Prefs.showShortsTab && nav.selectedItemId == R.id.nav_shorts) nav.selectedItemId = R.id.nav_home
     }
 
-    /** Download notifications open คลังวิดีโอ. */
+    /** Download notifications open คลังวิดีโอ. ShortsActivity bottom nav switches tabs the same way. */
     private fun handleTab(i: Intent?) {
-        if (i?.getStringExtra("tab") == "library") findViewById<BottomNavigationView>(R.id.bottomNav).selectedItemId = R.id.nav_library
+        val tab = i?.getStringExtra("tab") ?: return
+        val id = when (tab) {
+            "library" -> R.id.nav_library
+            "shorts" -> R.id.nav_shorts
+            "subs" -> R.id.nav_subs
+            "home" -> R.id.nav_home
+            else -> return
+        }
+        findViewById<BottomNavigationView>(R.id.bottomNav).selectedItemId = id
+    }
+
+    /** Open a pending [ShortsSession] in the Shorts tab (same chrome as tapping the tab). */
+    fun openShortsInTab() {
+        val nav = findViewById<BottomNavigationView>(R.id.bottomNav)
+        if (nav.selectedItemId == R.id.nav_shorts) {
+            supportFragmentManager.executePendingTransactions()
+            (supportFragmentManager.findFragmentByTag("shorts") as? ShortsFragment)?.openFromNav()
+        } else {
+            nav.selectedItemId = R.id.nav_shorts
+        }
     }
 
     private fun show(id: Int) {
@@ -84,6 +103,10 @@ class MainActivity : YtActivity() {
             else -> HomeFragment()
         }, tag)
         tx.commit()
+        if (tag == "shorts") {
+            fm.executePendingTransactions()
+            (fm.findFragmentByTag("shorts") as? ShortsFragment)?.openFromNav()
+        }
         applyChrome(id)
     }
 

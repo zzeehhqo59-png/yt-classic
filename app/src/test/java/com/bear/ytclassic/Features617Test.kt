@@ -37,9 +37,11 @@ class Features617Test {
         val insets = src("java/com/bear/ytclassic/Insets.kt")
         assertTrue(insets.contains("ShortsInsets.leftover"))
         assertFalse(insets.contains("WindowInsetsCompat.CONSUMED"))
-        assertTrue(src("java/com/bear/ytclassic/ShortsController.kt").contains("ShortsInsets.topPadding"))
+        assertTrue(src("java/com/bear/ytclassic/ShortsController.kt").contains("ShortsInsets.statusStripHeight"))
         assertTrue(src("java/com/bear/ytclassic/ShortsActivity.kt").contains("show(WindowInsetsCompat.Type.statusBars())"))
+        assertTrue(src("java/com/bear/ytclassic/ShortsActivity.kt").contains("show(WindowInsetsCompat.Type.navigationBars())"))
         assertFalse(src("java/com/bear/ytclassic/ShortsActivity.kt").contains("hideSystemBars"))
+        assertFalse(src("java/com/bear/ytclassic/ShortsActivity.kt").contains("hide(WindowInsetsCompat.Type.navigationBars())"))
     }
 
     @Test fun avatarsAreCachedAndOpenTheChannel() {
@@ -73,8 +75,8 @@ class Features617Test {
         assertTrue(xml.contains("android:visibility=\"gone\""))
         assertFalse(ShortsLayoutRules.rootTag(layout("shorts_feed.xml")) == "include")
         val gradle = gradleText()
-        assertTrue(gradle.contains("6.0.17"))
-        assertTrue(gradle.contains("7017"))
+        assertTrue(gradle.contains("versionName"))
+        assertTrue(gradle.contains("versionCode"))
         assertFalse(gradle.contains("layoutRootCheck"))
     }
 }

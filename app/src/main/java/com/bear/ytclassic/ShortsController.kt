@@ -64,23 +64,19 @@ class ShortsController(
         })
         root.findViewById<View>(R.id.btnRetry).setOnClickListener { retry() }
         emptyText.text = ShortsLogic.EMPTY_MESSAGE
-        val topPad = topBar.paddingTop
-        val leftPad = topBar.paddingLeft
-        val rightPad = topBar.paddingRight
-        val bottomPad = topBar.paddingBottom
-        ViewCompat.setOnApplyWindowInsetsListener(topBar) { v, insets ->
+        val strip = root.findViewById<View>(R.id.shortsStatusStrip)
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val status = insets.getInsets(WindowInsetsCompat.Type.statusBars())
             val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            v.setPadding(
-                leftPad + bars.left,
-                ShortsInsets.topPadding(topPad, status.top, cutout.top),
-                rightPad + bars.right,
-                bottomPad,
-            )
+            val h = ShortsInsets.statusStripHeight(status.top, cutout.top)
+            val lp = strip.layoutParams
+            if (lp.height != h) {
+                lp.height = h
+                strip.layoutParams = lp
+            }
             insets
         }
-        ViewCompat.requestApplyInsets(topBar)
+        ViewCompat.requestApplyInsets(root)
         muteBtn.setOnClickListener {
             val muted = ShortsPlayback.toggleMute()
             syncMute()
@@ -95,7 +91,17 @@ class ShortsController(
 
     fun attachWindow(w: android.view.Window) { window = w }
 
-    fun load(items: List<VideoItem>, index: Int, pagerSrc: Pager?) {
+    /** True after [load] or [loadFeed] has been called, including an in-flight feed fetch. */
+    var loadStarted: Boolean = false
+        private set
+
+    /** True when the pager is showing a passed list (history / channel / search / a home-row tap). */
+    var showingSession: Boolean = false
+        private set
+
+    fun load(items: List<VideoItem>, index: Int, pagerSrc: Pager?, fromSession: Boolean = false) {
+        loadStarted = true
+        showingSession = fromSession
         feed = pagerSrc
         showChrome(loading = false, error = null, empty = items.isEmpty())
         if (items.isEmpty()) return
@@ -105,6 +111,7 @@ class ShortsController(
     }
 
     fun loadFeed() {
+        loadStarted = true
         showChrome(loading = true, error = null, empty = false)
         scope.launch {
             try {

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/shortsHost"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@color/bg"
+    android:fitsSystemWindows="false">
+
+  <include
+      layout="@layout/shorts_feed"
+      android:layout_width="match_parent"
+      android:layout_height="0dp"
+      android:layout_weight="1"/>
+
+  <View
+      android:layout_width="match_parent"
+      android:layout_height="1dp"
+      android:background="@color/divider"/>
+
+  <com.google.android.material.bottomnavigation.BottomNavigationView
+      android:id="@+id/bottomNav"
+      android:layout_width="match_parent"
+      android:layout_height="56dp"
+      android:background="@color/bg"
+      app:menu="@menu/bottom_nav"
+      app:itemIconTint="@color/nav_tint"
+      app:itemTextColor="@color/nav_tint"
+      app:labelVisibilityMode="labeled"
+      app:elevation="0dp"
+      app:itemTextAppearanceActive="@style/NavText"
+      app:itemTextAppearanceInactive="@style/NavText"/>
+</LinearLayout>

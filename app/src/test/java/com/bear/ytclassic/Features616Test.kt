@@ -46,7 +46,7 @@ class Features616Test {
         assertTrue(src("java/com/bear/ytclassic/Insets.kt").contains("top: () -> Boolean"))
         val feed = layout("shorts_feed.xml")
         assertTrue(feed.contains("shortsTopBar"))
-        assertTrue(src("java/com/bear/ytclassic/ShortsController.kt").contains("systemBars()"))
+        assertTrue(src("java/com/bear/ytclassic/ShortsController.kt").contains("ShortsInsets.statusStripHeight"))
         assertFalse(mainAct.contains("setOnLongClickListener"))
     }
 
