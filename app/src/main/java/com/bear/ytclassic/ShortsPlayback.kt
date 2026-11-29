@@ -38,6 +38,8 @@ object ShortsPlayback {
         val qualityIndex: Int = 0,
         val autoIndex: Int = 0,
         val hasCaptions: Boolean = false,
+        val avatar: String? = null,
+        val channelUrl: String? = null,
     ) {
         val height: Int get() = ShortsClip.displayedHeight(heights.getOrNull(qualityIndex) ?: 0) ?: 0
     }
@@ -110,12 +112,27 @@ object ShortsPlayback {
         qualityIndex = r.qualityIndex,
         autoIndex = r.autoIndex,
         hasCaptions = r.hasCaptions,
+        avatar = r.avatar,
+        channelUrl = r.channelUrl,
     )
 
     private fun remember(url: String, r: ShortsPrepare.Result) {
         prepared[url] = r
         while (prepared.size > 8) prepared.remove(prepared.keys.first())
         if (url == currentUrl) _clip.value = toClip(url, r)
+        ShortsAvatars.put(url, r.channelUrl, r.avatar)
+        if (r.avatar.isNullOrBlank() && !r.channelUrl.isNullOrBlank()) fillAvatar(url, r)
+    }
+
+    private fun fillAvatar(url: String, r: ShortsPrepare.Result) {
+        val ch = r.channelUrl ?: return
+        scope.launch {
+            val a = ShortsAvatars.resolve(ch) ?: return@launch
+            val cur = prepared[url] ?: r
+            val next = cur.copy(avatar = a)
+            prepared[url] = next
+            if (currentUrl == url) _clip.value = toClip(url, next)
+        }
     }
 
     private fun applyVolume() {

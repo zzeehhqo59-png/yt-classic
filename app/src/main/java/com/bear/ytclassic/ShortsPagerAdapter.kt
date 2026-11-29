@@ -118,8 +118,6 @@ class ShortsPagerAdapter(private val host: ShortsPageHost) : RecyclerView.Adapte
         h.item = item
         if (full) {
             h.title.text = item.title
-            h.name.text = ShortsClip.handle(item.channel, item.channelUrl)
-            h.avatar.loadAvatar(item.avatar)
             h.error.setOnClickListener { ShortsPlayback.bind(h.playerView, item, items.getOrNull(h.bindingAdapterPosition + 1)) }
             h.like.setOnClickListener { toggleLike(item, h.itemView.context); syncActions(h, item) }
             h.comment.setOnClickListener { host.onComment(item) }
@@ -127,10 +125,24 @@ class ShortsPagerAdapter(private val host: ShortsPageHost) : RecyclerView.Adapte
             h.share.setOnClickListener { h.itemView.context.shareUrl(ShortsLogic.shareUrl(item.url)) }
             h.follow.setOnClickListener { host.onFollow(item); syncActions(h, item) }
         }
+        bindChannel(h, item)
         syncActions(h, item)
         syncChrome(h)
         syncPlayIcon(h)
         h.syncProgress()
+    }
+
+    private fun bindChannel(h: Holder, item: VideoItem) {
+        val clip = ShortsPlayback.clip(item.url)
+        val channelUrl = clip?.channelUrl ?: item.channelUrl
+        val avatar = ShortsAvatars.get(item.url, channelUrl) ?: clip?.avatar ?: item.avatar
+        h.name.text = ShortsClip.handle(item.channel, channelUrl)
+        h.avatar.loadAvatar(avatar)
+        val open = View.OnClickListener { h.itemView.context.openChannel(channelUrl, item.channel, avatar) }
+        h.avatar.setOnClickListener(open)
+        h.name.setOnClickListener(open)
+        h.avatar.isClickable = !channelUrl.isNullOrBlank()
+        h.name.isClickable = !channelUrl.isNullOrBlank()
     }
 
     private fun syncActions(h: Holder, item: VideoItem) {

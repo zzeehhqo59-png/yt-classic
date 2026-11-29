@@ -20,7 +20,7 @@ class ShortsActivity : AppCompatActivity() {
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         try {
             setContentView(R.layout.shorts_feed)
-            hideSystemBars()
+            setupWindow()
             val items = ShortsSession.items
             if (items.isEmpty()) { finish(); return }
             val root = findViewById<View>(R.id.shortsRoot)
@@ -59,12 +59,17 @@ class ShortsActivity : AppCompatActivity() {
         runCatching { setContentView(ShortsCrashGuard.errorView(this)) }
     }
 
-    private fun hideSystemBars() {
+    private fun setupWindow() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        if (Build.VERSION.SDK_INT >= 29) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
+        }
         val c = WindowInsetsControllerCompat(window, window.decorView)
+        c.show(WindowInsetsCompat.Type.statusBars())
         c.hide(WindowInsetsCompat.Type.navigationBars())
+        c.isAppearanceLightStatusBars = false
         c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
         window.statusBarColor = 0x00000000
         window.navigationBarColor = 0x00000000
     }

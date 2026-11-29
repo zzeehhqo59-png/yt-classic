@@ -39,7 +39,7 @@ class Features616Test {
 
     @Test fun shortsTabHidesMainAppBarAndPadsStatusBar() {
         val mainAct = src("java/com/bear/ytclassic/MainActivity.kt")
-        assertTrue(mainAct.contains("applyShortsFullscreen"))
+        assertTrue(mainAct.contains("applyChrome"))
         assertTrue(mainAct.contains("R.id.topBar"))
         assertTrue(mainAct.contains("View.GONE"))
         assertTrue(mainAct.contains("padForSystemBars(top = { !shortsTabOn })"))
@@ -70,8 +70,8 @@ class Features616Test {
         assertTrue(playback.contains("fun playingHeight"))
         assertTrue(playback.contains("displayedHeight"))
         val gradle = gradleText()
-        assertTrue(gradle.contains("6.0.16"))
-        assertTrue(gradle.contains("7016"))
+        assertTrue(gradle.contains("versionName"))
+        assertTrue(gradle.contains("versionCode"))
         assertFalse(gradle.contains("layoutRootCheck"))
     }
 }

@@ -69,8 +69,15 @@ class ShortsController(
         val rightPad = topBar.paddingRight
         val bottomPad = topBar.paddingBottom
         ViewCompat.setOnApplyWindowInsetsListener(topBar) { v, insets ->
+            val status = insets.getInsets(WindowInsetsCompat.Type.statusBars())
+            val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            v.setPadding(leftPad + bars.left, topPad + bars.top, rightPad + bars.right, bottomPad)
+            v.setPadding(
+                leftPad + bars.left,
+                ShortsInsets.topPadding(topPad, status.top, cutout.top),
+                rightPad + bars.right,
+                bottomPad,
+            )
             insets
         }
         ViewCompat.requestApplyInsets(topBar)
@@ -295,11 +302,18 @@ class ShortsController(
         uiJob?.cancel()
         val url = adapter.items.getOrNull(pager.currentItem)?.url
         uiJob = scope.launch {
-            ShortsPlayback.ui.collect { ui ->
-                if (ui.url != null && url != null && ui.url != url) return@collect
-                adapter.syncPlayIcon()
-                adapter.refresh(adapter.items.getOrNull(pager.currentItem) ?: return@collect)
-                applyKeepOn()
+            launch {
+                ShortsPlayback.ui.collect { ui ->
+                    if (ui.url != null && url != null && ui.url != url) return@collect
+                    adapter.syncPlayIcon()
+                    adapter.refresh(adapter.items.getOrNull(pager.currentItem) ?: return@collect)
+                    applyKeepOn()
+                }
+            }
+            launch {
+                ShortsPlayback.clipMeta.collect {
+                    adapter.refresh(adapter.items.getOrNull(pager.currentItem) ?: return@collect)
+                }
             }
         }
     }

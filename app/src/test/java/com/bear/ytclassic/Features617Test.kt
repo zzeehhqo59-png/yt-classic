@@ -1,0 +1,80 @@
+package com.bear.ytclassic
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+class Features617Test {
+    private val main = File("src/main").takeIf { it.isDirectory } ?: File("app/src/main")
+    private fun src(path: String) = File(main, path).readText()
+    private fun layout(name: String) = File(main, "res/layout/$name").readText()
+    private fun gradleText(): String {
+        val dir = main.parentFile
+        val a = File(dir, "build.gradle.kts")
+        val b = File(dir.parentFile, "build.gradle.kts")
+        return when {
+            a.exists() -> a.readText()
+            b.exists() -> b.readText()
+            else -> ""
+        }
+    }
+
+    @Test fun leftoverTopInsetIsPassedToChildren() {
+        val bars = ShortsInsets.Sides(left = 0, top = 80, right = 0, bottom = 48)
+        // Tab path: root applies left/right/bottom but not top.
+        val tab = ShortsInsets.leftover(bars, ShortsInsets.Sides(left = 0, top = 0, right = 0, bottom = 48))
+        assertEquals(80, tab.top)
+        assertEquals(0, tab.bottom)
+        // Normal tabs: root applies all sides, nothing left for children.
+        val home = ShortsInsets.leftover(bars, bars)
+        assertEquals(0, home.top)
+        assertEquals(0, home.bottom)
+        assertEquals(20 + 80, ShortsInsets.topPadding(20, 80, 0))
+        assertEquals(20 + 96, ShortsInsets.topPadding(20, 80, 96))
+        assertEquals(8, ShortsInsets.topPadding(8, 0, 0))
+        val insets = src("java/com/bear/ytclassic/Insets.kt")
+        assertTrue(insets.contains("ShortsInsets.leftover"))
+        assertFalse(insets.contains("WindowInsetsCompat.CONSUMED"))
+        assertTrue(src("java/com/bear/ytclassic/ShortsController.kt").contains("ShortsInsets.topPadding"))
+        assertTrue(src("java/com/bear/ytclassic/ShortsActivity.kt").contains("show(WindowInsetsCompat.Type.statusBars())"))
+        assertFalse(src("java/com/bear/ytclassic/ShortsActivity.kt").contains("hideSystemBars"))
+    }
+
+    @Test fun avatarsAreCachedAndOpenTheChannel() {
+        ShortsAvatars.clear()
+        assertEquals(null, ShortsAvatars.get("https://v/a", "https://c/a"))
+        ShortsAvatars.put("https://v/a", "https://c/a", "https://img/a.jpg")
+        assertEquals("https://img/a.jpg", ShortsAvatars.get("https://v/a", null))
+        assertEquals("https://img/a.jpg", ShortsAvatars.get(null, "https://c/a"))
+        ShortsAvatars.put("https://v/a", "https://c/a", "")
+        assertEquals("https://img/a.jpg", ShortsAvatars.get("https://v/a", "https://c/a"))
+        ShortsAvatars.clear()
+        val adapter = src("java/com/bear/ytclassic/ShortsPagerAdapter.kt")
+        assertTrue(adapter.contains("openChannel"))
+        assertTrue(adapter.contains("h.avatar.setOnClickListener"))
+        assertTrue(adapter.contains("h.name.setOnClickListener"))
+        assertTrue(adapter.contains("ShortsAvatars.get"))
+        assertTrue(src("java/com/bear/ytclassic/ShortsPrepare.kt").contains("uploaderAvatars"))
+        assertTrue(src("java/com/bear/ytclassic/ShortsAvatars.kt").contains("Repo.channel"))
+        assertFalse(adapter.contains("setOnLongClickListener"))
+    }
+
+    @Test fun settingsGearOnlyOnYouTab() {
+        val act = src("java/com/bear/ytclassic/MainActivity.kt")
+        assertTrue(act.contains("R.id.nav_library"))
+        assertTrue(act.contains("btnSettings"))
+        assertTrue(act.contains("View.VISIBLE"))
+        // Gear is hidden unless the คุณ tab is selected.
+        assertTrue(act.contains("id == R.id.nav_library"))
+        val xml = layout("activity_main.xml")
+        assertTrue(xml.contains("btnSettings"))
+        assertTrue(xml.contains("android:visibility=\"gone\""))
+        assertFalse(ShortsLayoutRules.rootTag(layout("shorts_feed.xml")) == "include")
+        val gradle = gradleText()
+        assertTrue(gradle.contains("6.0.17"))
+        assertTrue(gradle.contains("7017"))
+        assertFalse(gradle.contains("layoutRootCheck"))
+    }
+}

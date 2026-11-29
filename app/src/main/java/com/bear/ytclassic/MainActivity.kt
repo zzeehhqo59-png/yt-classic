@@ -44,7 +44,7 @@ class MainActivity : YtActivity() {
         nav.setOnItemSelectedListener { show(it.itemId); true }
         nav.setOnItemReselectedListener { if (it.itemId == R.id.nav_home) (supportFragmentManager.findFragmentByTag("home") as? HomeFragment)?.scrollTop() }
         if (savedInstanceState == null) show(R.id.nav_home)
-        else applyShortsFullscreen(nav.selectedItemId == R.id.nav_shorts)
+        else applyChrome(nav.selectedItemId)
         handleTab(intent)
         WatchNav.consumeIntent(this, intent)
         lifecycleScope.launch {
@@ -84,13 +84,15 @@ class MainActivity : YtActivity() {
             else -> HomeFragment()
         }, tag)
         tx.commit()
-        applyShortsFullscreen(id == R.id.nav_shorts)
+        applyChrome(id)
     }
 
-    /** Hide the main "YT Classic" app bar so the Shorts tab is edge-to-edge under the status bar. */
-    private fun applyShortsFullscreen(on: Boolean) {
-        shortsTabOn = on
-        findViewById<View>(R.id.topBar).visibility = if (on) View.GONE else View.VISIBLE
+    /** Shorts tab: hide the main app bar. Settings gear only on the คุณ tab; other tabs keep search. */
+    private fun applyChrome(id: Int) {
+        val shorts = id == R.id.nav_shorts
+        shortsTabOn = shorts
+        findViewById<View>(R.id.topBar).visibility = if (shorts) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.btnSettings).visibility = if (id == R.id.nav_library) View.VISIBLE else View.GONE
         findViewById<View>(R.id.root).requestApplyInsets()
     }
 }
