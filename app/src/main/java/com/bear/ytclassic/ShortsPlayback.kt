@@ -172,6 +172,7 @@ object ShortsPlayback {
     fun togglePlay() {
         val p = current ?: return
         if (p.playbackState == Player.STATE_IDLE && _ui.value.error != null) return
+        ShortsDbg.log("togglePlay from ${p.playWhenReady} url=$currentUrl")
         p.playWhenReady = !p.playWhenReady
         resumeOnVisible = p.playWhenReady
         syncUi()
@@ -192,6 +193,7 @@ object ShortsPlayback {
 
     fun onHostPaused() {
         val p = current
+        ShortsDbg.log("onHostPaused playWhenReady=${p?.playWhenReady} url=$currentUrl")
         resumeOnVisible = p?.playWhenReady == true
         p?.playWhenReady = false
         syncUi()
@@ -262,6 +264,7 @@ object ShortsPlayback {
             .build()
             .also { p ->
                 p.repeatMode = Player.REPEAT_MODE_ONE
+                ShortsDbg.attach(p, role = { if (p === current) "current" else if (p === next) "next" else "other" }, url = { if (p === current) currentUrl else nextUrl })
                 p.addListener(object : Player.Listener {
                     override fun onEvents(player: Player, events: Player.Events) {
                         if (player === current) syncUi()
@@ -284,6 +287,7 @@ object ShortsPlayback {
         current = next
         next = shown
         next?.stop()
+        next?.playWhenReady = ShortsPreload.playWhenReadyBeforePrepare(isVisiblePlayer = false)
         next?.clearMediaItems()
         currentUrl = url
         nextUrl = null
@@ -341,12 +345,14 @@ object ShortsPlayback {
         nextReady = false
         nextSource = null
         next?.stop()
+        next?.playWhenReady = ShortsPreload.playWhenReadyBeforePrepare(isVisiblePlayer = false)
         next?.clearMediaItems()
         val player = next ?: return
         preloadJob = scope.launch {
             val result = runCatching { prepareSource(item) }
             if (nextUrl != item.url) return@launch
             result.onSuccess { src ->
+                player.playWhenReady = ShortsPreload.playWhenReadyBeforePrepare(isVisiblePlayer = false)
                 nextSource = src
                 player.setMediaSource(src)
                 player.prepare()

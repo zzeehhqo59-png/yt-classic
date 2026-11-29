@@ -20,6 +20,8 @@ interface ShortsPageHost {
     fun pagerLeftIdle(): Boolean
     fun notePointerDown()
     fun isCurrentPage(position: Int): Boolean
+    fun currentPageIndex(): Int
+    fun msSincePageSelected(): Long
     fun chromeHidden(): Boolean
     fun commentsOpen(): Boolean
     fun restoreChrome()
@@ -197,17 +199,24 @@ class ShortsPagerAdapter(private val host: ShortsPageHost) : RecyclerView.Adapte
         var downY = 0f
         var cancelled = false
         var travel = 0f
+        var downPage = 0
         val gd = GestureDetectorCompat(h.itemView.context, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDown(e: MotionEvent): Boolean = true
             override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
-                when (ShortsTap.onConfirmedTap(
+                // MOVE often never reaches this child (ViewPager2 intercept). Use UP/confirm coords too.
+                travel = maxOf(travel, ShortsTap.travel(e.x - downX, e.y - downY))
+                if (travel > slop) cancelled = true
+                val action = ShortsTap.onConfirmedTap(
                     isCurrentPage = host.isCurrentPage(h.bindingAdapterPosition),
                     pagerLeftIdleDuringPointer = host.pagerLeftIdle(),
                     cancelled = cancelled,
                     travelPx = travel,
                     touchSlopPx = slop,
                     chromeHidden = host.chromeHidden(),
-                )) {
+                    pageChangedSinceDown = host.currentPageIndex() != downPage,
+                    msSincePageSelected = host.msSincePageSelected(),
+                )
+                when (action) {
                     ShortsTap.Action.TogglePlay -> {
                         ShortsPlayback.togglePlay()
                         syncPlayIcon(h)
@@ -230,9 +239,14 @@ class ShortsPagerAdapter(private val host: ShortsPageHost) : RecyclerView.Adapte
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     downX = ev.x; downY = ev.y; cancelled = false; travel = 0f
+                    downPage = host.currentPageIndex()
                     host.notePointerDown()
                 }
                 MotionEvent.ACTION_MOVE -> {
+                    travel = maxOf(travel, ShortsTap.travel(ev.x - downX, ev.y - downY))
+                    if (travel > slop) cancelled = true
+                }
+                MotionEvent.ACTION_UP -> {
                     travel = maxOf(travel, ShortsTap.travel(ev.x - downX, ev.y - downY))
                     if (travel > slop) cancelled = true
                 }

@@ -12,6 +12,8 @@ package com.bear.ytclassic
 object ShortsTap {
     enum class Action { TogglePlay, RestoreChrome, Ignore }
 
+    const val SETTLE_DEBOUNCE_MS = 400L
+
     fun onConfirmedTap(
         isCurrentPage: Boolean,
         pagerLeftIdleDuringPointer: Boolean,
@@ -19,10 +21,13 @@ object ShortsTap {
         travelPx: Float,
         touchSlopPx: Float,
         chromeHidden: Boolean,
+        pageChangedSinceDown: Boolean = false,
+        msSincePageSelected: Long = SETTLE_DEBOUNCE_MS,
     ): Action {
         if (!isCurrentPage) return Action.Ignore
-        if (cancelled || pagerLeftIdleDuringPointer) return Action.Ignore
+        if (cancelled || pagerLeftIdleDuringPointer || pageChangedSinceDown) return Action.Ignore
         if (travelPx > touchSlopPx) return Action.Ignore
+        if (msSincePageSelected < SETTLE_DEBOUNCE_MS) return Action.Ignore
         if (chromeHidden) return Action.RestoreChrome
         return Action.TogglePlay
     }

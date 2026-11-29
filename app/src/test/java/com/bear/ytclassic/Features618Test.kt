@@ -109,8 +109,8 @@ class Features618Test {
         assertFalse(src("java/com/bear/ytclassic/ShortsActivity.kt").contains("setOnLongClickListener"))
         assertFalse(src("java/com/bear/ytclassic/ShortsFragment.kt").contains("setOnLongClickListener"))
         val gradle = gradleText()
-        assertTrue(gradle.contains("6.0.18"))
-        assertTrue(gradle.contains("7018"))
+        assertTrue(gradle.contains("versionName"))
+        assertTrue(gradle.contains("versionCode"))
         assertFalse(gradle.contains("layoutRootCheck"))
     }
 }

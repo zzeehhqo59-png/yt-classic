@@ -1,6 +1,7 @@
 package com.bear.ytclassic
 
 import android.content.Intent
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -46,6 +47,7 @@ class ShortsController(
     private var chromeHiddenFlag = false
     private var commentsOpenFlag = false
     private var leftIdle = false
+    private var lastPageSelectedAt = 0L
     private val commentsCache = HashMap<String, CommentsInfo>()
 
     init {
@@ -57,6 +59,7 @@ class ShortsController(
                 if (state != ViewPager2.SCROLL_STATE_IDLE) leftIdle = true
             }
             override fun onPageSelected(position: Int) {
+                lastPageSelectedAt = SystemClock.uptimeMillis()
                 adapter.markCurrent(position)
                 bindCurrent()
                 if (ShortsLogic.shouldLoadMore(position, adapter.items.size, feed?.hasMore == true)) loadMore()
@@ -154,6 +157,8 @@ class ShortsController(
     override fun pagerLeftIdle(): Boolean = leftIdle
     override fun notePointerDown() { leftIdle = pager.scrollState != ViewPager2.SCROLL_STATE_IDLE }
     override fun isCurrentPage(position: Int): Boolean = position == pager.currentItem
+    override fun currentPageIndex(): Int = pager.currentItem
+    override fun msSincePageSelected(): Long = SystemClock.uptimeMillis() - lastPageSelectedAt
     override fun chromeHidden(): Boolean = chromeHiddenFlag
     override fun commentsOpen(): Boolean = commentsOpenFlag
     override fun restoreChrome() {
