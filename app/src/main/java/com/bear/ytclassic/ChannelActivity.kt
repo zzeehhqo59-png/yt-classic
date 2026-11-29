@@ -100,7 +100,10 @@ class ChannelActivity : YtActivity() {
         val shorts = tabId == ChannelTabs.SHORTS
         if (shorts) {
             if (list.layoutManager !is GridLayoutManager) list.layoutManager = GridLayoutManager(this, 3)
-            val shortsAdapter = (list.adapter as? ShortsAdapter) ?: ShortsAdapter { openItem(it) }.also { list.adapter = it }
+            val shortsAdapter = (list.adapter as? ShortsAdapter) ?: ShortsAdapter { v ->
+                val all = (list.adapter as? ShortsAdapter)?.items?.toList() ?: listOf(v)
+                ShortsNav.open(this, all, all.indexOfFirst { it.url == v.url }.coerceAtLeast(0), vm.pagerOf(ChannelTabs.SHORTS))
+            }.also { list.adapter = it }
             shortsAdapter.loadingMore = st.selectedTab == tabId && st.loadingMore
             if (st.selectedTab == tabId) shortsAdapter.set(st.items)
         } else {

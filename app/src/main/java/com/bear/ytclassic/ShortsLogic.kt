@@ -1,0 +1,81 @@
+package com.bear.ytclassic
+
+/**
+ * Pure Shorts helpers: share URLs, list interleave, quality pick, like after a double-tap.
+ * No Android types so unit tests can run on the JVM.
+ */
+object ShortsLogic {
+    const val EMPTY_MESSAGE = "ยังไม่มี Shorts\nติดตามช่องที่มี Shorts หรือค้นหาคลิป Shorts แล้วเปิดจากผลการค้นหา"
+    const val ERROR_MESSAGE = "โหลด Shorts ไม่สำเร็จ"
+    const val LOAD_MORE_WHEN_LEFT = 3
+    const val SUB_CHANNEL_CAP = 24
+    const val FALLBACK_QUERY = "shorts"
+    const val SEARCH_ATTEMPTS = 5
+
+    private val idInPath = Regex("(?:youtu\\.be/|youtube\\.com/(?:shorts/|embed/|live/|v/|watch\\?.*v=))([A-Za-z0-9_-]{11})")
+    private val idInQuery = Regex("[?&]v=([A-Za-z0-9_-]{11})")
+
+    fun videoId(url: String): String? =
+        idInPath.find(url)?.groupValues?.get(1) ?: idInQuery.find(url)?.groupValues?.get(1)
+
+    /** Share URL required by the Shorts page: youtube.com/shorts/<id>. */
+    fun shareUrl(url: String): String {
+        val id = videoId(url) ?: return url
+        return "https://www.youtube.com/shorts/$id"
+    }
+
+    /** Double-tap always likes; it never unlikes (the heart button still toggles). */
+    fun afterDoubleTapLike(current: Int): Int = Likes.LIKE
+
+    fun heartFilled(state: Int): Boolean = state == Likes.LIKE
+
+    fun startIndex(items: List<VideoItem>, url: String?, requested: Int): Int {
+        if (items.isEmpty()) return 0
+        val byUrl = url?.let { u -> items.indexOfFirst { it.url == u } }?.takeIf { it >= 0 }
+        return (byUrl ?: requested).coerceIn(0, items.lastIndex)
+    }
+
+    fun shouldLoadMore(index: Int, size: Int, hasMore: Boolean): Boolean =
+        hasMore && size > 0 && index >= size - LOAD_MORE_WHEN_LEFT
+
+    /** Round-robin across per-channel pages, dropping non-shorts and duplicate URLs. */
+    fun interleave(lists: List<List<VideoItem>>): List<VideoItem> {
+        val seen = HashSet<String>()
+        val out = ArrayList<VideoItem>()
+        val queues = lists.map { list -> ArrayDeque(list.filter { it.kind == 0 && it.isShortClip() }) }
+        var added = true
+        while (added) {
+            added = false
+            for (q in queues) {
+                while (q.isNotEmpty()) {
+                    val v = q.removeFirst()
+                    if (seen.add(v.url)) {
+                        out.add(v)
+                        added = true
+                        break
+                    }
+                }
+            }
+        }
+        return out
+    }
+
+    fun dedupe(items: List<VideoItem>): List<VideoItem> {
+        val seen = HashSet<String>()
+        return items.filter { it.kind == 0 && it.isShortClip() && seen.add(it.url) }
+    }
+
+    /**
+     * Pick a quality index the same way the main player does: preferred height, else Auto,
+     * else the highest at or below 720.
+     */
+    fun pickQualityIndex(heights: List<Int>, want: Int, autoHeight: Int = Int.MAX_VALUE): Int {
+        if (heights.isEmpty()) return 0
+        if (want > 0) {
+            heights.indexOfLast { it in 1..want }.takeIf { it >= 0 }?.let { return it }
+            heights.indexOfFirst { it in 1 until autoHeight }.takeIf { it >= 0 }?.let { return it }
+        }
+        heights.indexOfFirst { it == autoHeight || it == 0 }.takeIf { it >= 0 }?.let { return it }
+        return heights.indexOfLast { it in 1..720 }.takeIf { it >= 0 } ?: 0
+    }
+}

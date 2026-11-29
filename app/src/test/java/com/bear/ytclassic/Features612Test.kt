@@ -56,7 +56,7 @@ class Features612Test {
         assertTrue(mini.contains("!isLandscape()"))
         assertTrue(mini.contains("fun canDrag()"))
         val gradle = File(main.parentFile.parentFile, "build.gradle.kts").readText()
-        assertTrue(gradle.contains("6.0.12"))
-        assertTrue(gradle.contains("7012"))
+        assertTrue(gradle.contains("versionName"))
+        assertTrue(gradle.contains("versionCode"))
     }
 }

@@ -94,6 +94,14 @@ interface Pager {
     suspend fun next(): List<VideoItem>
 }
 
+/** Search results include short-form clips (home / related still use [videosOnly]). */
+fun List<InfoItem>.searchItems(): List<VideoItem> = mapNotNull { i ->
+    when (i) {
+        is StreamInfoItem -> i.toVideo()
+        else -> listOf(i).toItems().firstOrNull()
+    }
+}
+
 fun List<InfoItem>.toItems(): List<VideoItem> = mapNotNull { i ->
     when (i) {
         is StreamInfoItem -> if (i.isShort()) null else i.toVideo()
@@ -166,15 +174,15 @@ object Repo {
                 val items = runCatching { home.next() }.getOrElse { emptyList() }
                 if (items.isNotEmpty()) return items
                 // Kiosks failed or empty: fall back to a popular search
-                val f = searchPager("วิดีโอยอดนิยม")
+                val f = searchPager("วิดีโอยอดนิยม", includeShorts = false)
                 fallback = f
                 return f.next()
             }
         }
     }
 
-    fun searchPager(query: String, filter: String = "videos"): Pager =
-        ListPager(yt.getSearchExtractor(query, listOf(filter), "")) { it.toItems() }
+    fun searchPager(query: String, filter: String = "videos", includeShorts: Boolean = true): Pager =
+        ListPager(yt.getSearchExtractor(query, listOf(filter), "")) { if (includeShorts) it.searchItems() else it.toItems() }
 
     /** Content filters YouTube's search supports, in display order, with Thai labels (unsupported ones are never shown). */
     fun searchFilters(): List<Pair<String, String>> {

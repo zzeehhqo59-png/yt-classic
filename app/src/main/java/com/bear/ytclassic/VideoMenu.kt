@@ -11,10 +11,14 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 
 /** Opens a list item: video -> watch page, channel -> channel page, playlist -> playlist page. */
-fun Context.openItem(v: VideoItem) = when (v.kind) {
+fun Context.openItem(v: VideoItem, shorts: List<VideoItem>? = null) = when (v.kind) {
     1 -> openChannel(v.url, v.title, v.avatar)
     2 -> startActivity(SeriesActivity.intent(this, v.url, v.title, v.channelUrl))
-    else -> openVideo(v)
+    else -> if (v.isShortClip()) {
+        val list = (shorts ?: listOf(v)).filter { it.isShortClip() }.ifEmpty { listOf(v) }
+        val start = list.indexOfFirst { it.url == v.url }.coerceAtLeast(0)
+        ShortsNav.open(this, list, start)
+    } else openVideo(v)
 }
 
 /** ⋮ menu of a video row. [extra] adds screen-specific actions (e.g. remove from history). */

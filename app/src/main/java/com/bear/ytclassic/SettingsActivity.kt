@@ -71,6 +71,7 @@ class SettingsActivity : YtActivity() {
 
         section("การเล่นและคุณภาพวิดีโอ")
         switch("ปัดขึ้น/ลงเพื่อสลับเต็มจอ", "ปัดขึ้นบนวิดีโอในแนวตั้งเพื่อเข้าเต็มจอ ปัดลงในเต็มจอเพื่อกลับแนวตั้ง", Prefs.swipeFullscreen) { Prefs.swipeFullscreen = it }
+        switch("แสดงแท็บ Shorts ที่แถบด้านล่าง", "ปิดได้ แต่ยังเปิด Shorts จากแท็บช่องและการค้นหาได้", Prefs.showShortsTab) { Prefs.showShortsTab = it }
         qualityItem("คุณภาพเริ่มต้นเมื่อใช้ Wi-Fi", { Prefs.qualityWifi }) { Prefs.qualityWifi = it }
         qualityItem("คุณภาพเริ่มต้นเมื่อใช้เน็ตมือถือ", { Prefs.qualityMobile }) { Prefs.qualityMobile = it }
         note("อัตโนมัติ = ปรับความละเอียดตามความเร็วเน็ต เปลี่ยนคุณภาพได้ทุกเมื่อจากปุ่มคุณภาพในหน้าวิดีโอ")

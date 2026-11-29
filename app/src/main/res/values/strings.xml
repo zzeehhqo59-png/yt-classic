@@ -1,6 +1,7 @@
 <resources>
   <string name="app_name">YT Classic</string>
   <string name="tab_home">หน้าแรก</string>
+  <string name="tab_shorts">Shorts</string>
   <string name="tab_subs">การติดตาม</string>
   <string name="tab_library">คุณ</string>
   <string name="search_hint">ค้นหาใน YouTube</string>
@@ -25,4 +26,9 @@
   <string name="up_next">วิดีโอถัดไป</string>
   <string name="choose_quality">เลือกคุณภาพวิดีโอ</string>
   <string name="notif_channel">การเล่นวิดีโอ</string>
+  <string name="shorts_channel">ช่อง</string>
+  <string name="shorts_like">ถูกใจ</string>
+  <string name="shorts_share">แชร์</string>
+  <string name="shorts_more">เพิ่มเติม</string>
 </resources>
+

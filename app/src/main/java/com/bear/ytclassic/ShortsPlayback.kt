@@ -1,0 +1,263 @@
+package com.bear.ytclassic
+
+import android.content.Context
+import com.google.android.exoplayer2.C
+import com.google.android.exoplayer2.DefaultLoadControl
+import com.google.android.exoplayer2.ExoPlayer
+import com.google.android.exoplayer2.Player
+import com.google.android.exoplayer2.audio.AudioAttributes
+import com.google.android.exoplayer2.source.MediaSource
+import com.google.android.exoplayer2.ui.StyledPlayerView
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.lang.ref.WeakReference
+
+/**
+ * One shared ExoPlayer for the visible Shorts page, plus a second player that
+ * prepares the next clip so a swipe can start immediately. Independent of
+ * [Playback.player] so the watch / mini-player is only paused, never rebound.
+ */
+object ShortsPlayback {
+    val active = MutableStateFlow(false)
+
+    data class Ui(val playing: Boolean = false, val loading: Boolean = false, val error: String? = null, val url: String? = null)
+    private val _ui = MutableStateFlow(Ui())
+    val ui: StateFlow<Ui> = _ui
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var app: Context? = null
+    private var current: ExoPlayer? = null
+    private var next: ExoPlayer? = null
+    private var currentUrl: String? = null
+    private var nextUrl: String? = null
+    private var nextSource: MediaSource? = null
+    private var nextReady = false
+    private var loadJob: Job? = null
+    private var preloadJob: Job? = null
+    private var boundView: WeakReference<StyledPlayerView>? = null
+    private var resumeOnVisible = false
+    private val dsFactory by lazy { YtDataSource.Factory(DownloaderImpl.instance.client) }
+
+    fun setActive(on: Boolean) {
+        if (active.value == on) return
+        active.value = on
+        if (on) Playback.pauseIfPlaying()
+    }
+
+    fun isPlaying(): Boolean = current?.let { it.playWhenReady && it.isPlaying } == true
+
+    fun togglePlay() {
+        val p = current ?: return
+        if (p.playbackState == Player.STATE_IDLE && _ui.value.error != null) return
+        p.playWhenReady = !p.playWhenReady
+        resumeOnVisible = p.playWhenReady
+        syncUi()
+    }
+
+    fun pause() {
+        val p = current ?: return
+        resumeOnVisible = p.playWhenReady && p.isPlaying
+        p.playWhenReady = false
+        syncUi()
+    }
+
+    fun onHostResumed() {
+        setActive(true)
+        if (resumeOnVisible) current?.let { it.playWhenReady = true }
+        syncUi()
+    }
+
+    fun onHostPaused() {
+        val p = current
+        resumeOnVisible = p?.playWhenReady == true
+        p?.playWhenReady = false
+        syncUi()
+    }
+
+    fun currentPlayer(): ExoPlayer? = current
+
+    fun bind(view: StyledPlayerView, item: VideoItem, nextItem: VideoItem?) {
+        ensure(view.context)
+        setActive(true)
+        Playback.pauseIfPlaying()
+        attach(view)
+        val same = currentUrl == item.url && current?.playerError == null &&
+            current?.playbackState != Player.STATE_IDLE
+        if (same) {
+            current?.playWhenReady = true
+            resumeOnVisible = true
+            preload(nextItem)
+            syncUi()
+            return
+        }
+        if (swapIfPrepared(item.url)) {
+            preload(nextItem)
+            return
+        }
+        load(item)
+        preload(nextItem)
+    }
+
+    fun unbind(view: StyledPlayerView? = null) {
+        val bound = boundView?.get()
+        if (view != null && bound != null && bound !== view) return
+        bound?.player = null
+        boundView = null
+    }
+
+    fun release() {
+        loadJob?.cancel(); preloadJob?.cancel()
+        boundView?.get()?.player = null
+        boundView = null
+        current?.release(); next?.release()
+        current = null; next = null
+        currentUrl = null; nextUrl = null; nextSource = null; nextReady = false
+        resumeOnVisible = false
+        _ui.value = Ui()
+        active.value = false
+    }
+
+    private fun ensure(ctx: Context) {
+        if (current != null) return
+        app = ctx.applicationContext
+        current = buildPlayer()
+        next = buildPlayer()
+    }
+
+    private fun buildPlayer(): ExoPlayer {
+        val c = app ?: throw IllegalStateException("ShortsPlayback not initialized")
+        return ExoPlayer.Builder(c)
+            .setAudioAttributes(
+                AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
+                true,
+            )
+            .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(8_000, 20_000, 1_000, 2_000).build())
+            .build()
+            .also { p ->
+                p.repeatMode = Player.REPEAT_MODE_ONE
+                p.addListener(object : Player.Listener {
+                    override fun onEvents(player: Player, events: Player.Events) {
+                        if (player === current) syncUi()
+                    }
+                })
+            }
+    }
+
+    private fun attach(view: StyledPlayerView) {
+        val prev = boundView?.get()
+        if (prev != null && prev !== view) prev.player = null
+        view.player = current
+        boundView = WeakReference(view)
+    }
+
+    private fun swapIfPrepared(url: String): Boolean {
+        val ready = nextReady && nextUrl == url && nextSource != null && next?.playerError == null
+        if (!ready) return false
+        val shown = current
+        current = next
+        next = shown
+        next?.stop()
+        next?.clearMediaItems()
+        currentUrl = url
+        nextUrl = null
+        nextSource = null
+        nextReady = false
+        current?.playWhenReady = true
+        resumeOnVisible = true
+        boundView?.get()?.player = current
+        History.record(itemForUrl(url) ?: return true)
+        syncUi()
+        return true
+    }
+
+    private var lastItem: VideoItem? = null
+
+    private fun itemForUrl(url: String): VideoItem? = lastItem?.takeIf { it.url == url }
+
+    private fun load(item: VideoItem) {
+        lastItem = item
+        loadJob?.cancel()
+        currentUrl = item.url
+        current?.stop()
+        current?.clearMediaItems()
+        _ui.value = Ui(playing = false, loading = true, url = item.url)
+        History.record(item)
+        val player = current ?: return
+        loadJob = scope.launch {
+            val result = runCatching { prepareSource(item) }
+            if (currentUrl != item.url) return@launch
+            result.fold(
+                onSuccess = { src ->
+                    player.setMediaSource(src)
+                    player.prepare()
+                    player.repeatMode = Player.REPEAT_MODE_ONE
+                    player.playWhenReady = true
+                    resumeOnVisible = true
+                    syncUi()
+                },
+                onFailure = { e ->
+                    _ui.value = Ui(playing = false, loading = false, error = Errors.video(e, item), url = item.url)
+                },
+            )
+        }
+    }
+
+    private fun preload(item: VideoItem?) {
+        preloadJob?.cancel()
+        if (item == null || item.url == currentUrl) return
+        if (nextUrl == item.url && nextReady) return
+        nextUrl = item.url
+        nextReady = false
+        nextSource = null
+        next?.stop()
+        next?.clearMediaItems()
+        val player = next ?: return
+        preloadJob = scope.launch {
+            val result = runCatching { prepareSource(item) }
+            if (nextUrl != item.url) return@launch
+            result.onSuccess { src ->
+                nextSource = src
+                player.setMediaSource(src)
+                player.prepare()
+                player.playWhenReady = false
+                nextReady = true
+            }
+        }
+    }
+
+    private suspend fun prepareSource(item: VideoItem): MediaSource = withContext(Dispatchers.IO) {
+        val info = Repo.stream(item.url)
+        val built = StreamSources.build(info, dsFactory, null, Prefs.audioLanguage)
+        if (built.qualities.isEmpty()) error("no streams")
+        val want = Prefs.qualityWifi
+        val idx = ShortsLogic.pickQualityIndex(built.qualities.map { it.height }, want)
+        withContext(Dispatchers.Main) { /* MediaSource factories touch the player thread later */ }
+        History.updateMeta(
+            item.url,
+            info.uploaderUrl ?: item.channelUrl,
+            info.uploaderAvatars.pick(88) ?: item.avatar,
+            if (info.duration > 0) info.duration else item.durationSec,
+            info.name.ifBlank { item.title },
+            shortForm = true,
+        )
+        built.qualities[idx].build()
+    }
+
+    private fun syncUi() {
+        val p = current
+        _ui.value = Ui(
+            playing = p?.playWhenReady == true && (p.isPlaying || p.playbackState == Player.STATE_BUFFERING || p.playbackState == Player.STATE_READY),
+            loading = p == null || p.playbackState == Player.STATE_IDLE || p.playbackState == Player.STATE_BUFFERING,
+            error = p?.playerError?.let { "เล่นคลิปนี้ไม่ได้" },
+            url = currentUrl,
+        )
+    }
+}

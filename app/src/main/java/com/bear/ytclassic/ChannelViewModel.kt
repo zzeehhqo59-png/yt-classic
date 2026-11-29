@@ -168,6 +168,8 @@ class ChannelViewModel : ViewModel() {
         else -> null
     }
 
+    fun pagerOf(id: String): Pager? = pagers[id]
+
     private fun pagerFor(id: String): Pager {
         val h = handlers[id]
         return if (h != null) Repo.channelTab(h) else Repo.channelTab(url, id)

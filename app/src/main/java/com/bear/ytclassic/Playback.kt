@@ -74,6 +74,7 @@ object Playback {
     var offline = false; private set
     private var offlineUri: android.net.Uri? = null
 
+    @Volatile private var playerCreated = false
     val player: ExoPlayer by lazy {
         ExoPlayer.Builder(app)
             .setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(10_000)
@@ -82,6 +83,7 @@ object Playback {
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(30_000, 60_000, 2_500, 5_000).build())
             .build().also { p ->
+                playerCreated = true
                 p.addListener(object : Player.Listener {
                     override fun onPlayerError(error: PlaybackException) {
                         savePosition()
@@ -118,6 +120,11 @@ object Playback {
     }
 
     private val recoverGo = Runnable { refetch() }
+
+    fun pauseIfPlaying() {
+        if (!playerCreated) return
+        if (player.playWhenReady || player.isPlaying) player.pause()
+    }
 
     fun init(c: Context) {
         app = c.applicationContext

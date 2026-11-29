@@ -38,6 +38,7 @@ class MainActivity : YtActivity() {
         }
         attachPlayerUi()
         val nav = findViewById<BottomNavigationView>(R.id.bottomNav)
+        applyShortsTab(nav)
         nav.setOnItemSelectedListener { show(it.itemId); true }
         nav.setOnItemReselectedListener { if (it.itemId == R.id.nav_home) (supportFragmentManager.findFragmentByTag("home") as? HomeFragment)?.scrollTop() }
         if (savedInstanceState == null) show(R.id.nav_home)
@@ -49,7 +50,17 @@ class MainActivity : YtActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        applyShortsTab(findViewById(R.id.bottomNav))
+    }
+
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handleTab(intent); WatchNav.consumeIntent(this, intent) }
+
+    private fun applyShortsTab(nav: BottomNavigationView) {
+        nav.menu.findItem(R.id.nav_shorts)?.isVisible = Prefs.showShortsTab
+        if (!Prefs.showShortsTab && nav.selectedItemId == R.id.nav_shorts) nav.selectedItemId = R.id.nav_home
+    }
 
     /** Download notifications open คลังวิดีโอ. */
     private fun handleTab(i: Intent?) {
@@ -57,13 +68,14 @@ class MainActivity : YtActivity() {
     }
 
     private fun show(id: Int) {
-        val tag = when (id) { R.id.nav_subs -> "subs"; R.id.nav_library -> "library"; else -> "home" }
+        val tag = when (id) { R.id.nav_shorts -> "shorts"; R.id.nav_subs -> "subs"; R.id.nav_library -> "library"; else -> "home" }
         val fm = supportFragmentManager
         fm.executePendingTransactions()   // a just-added tab (e.g. home on a cold start from a notification) must be hidden too
         val tx = fm.beginTransaction()
         fm.fragments.forEach { tx.hide(it) }
         val existing = fm.findFragmentByTag(tag)
         if (existing != null) tx.show(existing) else tx.add(R.id.container, when (tag) {
+            "shorts" -> ShortsFragment()
             "subs" -> SubsFragment()
             "library" -> LibraryFragment()
             else -> HomeFragment()
@@ -80,7 +92,8 @@ fun android.content.Context.openDownloaded(d: Downloads.Dl) {
 }
 
 fun android.content.Context.openVideo(v: VideoItem, expandFrom: Float = -1f) {
-    WatchNav.open(this, v, expandFrom = expandFrom)
+    if (v.isShortClip()) ShortsNav.open(this, listOf(v), 0)
+    else WatchNav.open(this, v, expandFrom = expandFrom)
 }
 
 class HomeFragment : Fragment() {

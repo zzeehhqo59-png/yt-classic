@@ -49,12 +49,12 @@ class MiniPlayerBar private constructor(private val a: AppCompatActivity) : Defa
         fun attach(a: AppCompatActivity): MiniPlayerBar = MiniPlayerBar(a).also { it.setup() }
 
         /** The bar can show when a video is playing and the full watch page is not in the foreground. */
-        fun shouldShow(pip: Boolean, watchForeground: Boolean, hasItem: Boolean): Boolean =
-            !pip && !watchForeground && hasItem
+        fun shouldShow(pip: Boolean, watchForeground: Boolean, hasItem: Boolean, shortsForeground: Boolean = false): Boolean =
+            !pip && !watchForeground && hasItem && !shortsForeground
 
     }
 
-    private fun allowed() = shouldShow(Playback.pip.value, Playback.watchActive.value, Playback.state.value.item != null)
+    private fun allowed() = shouldShow(Playback.pip.value, Playback.watchActive.value, Playback.state.value.item != null, ShortsPlayback.active.value)
 
     private fun setup() {
         bar.setOnClickListener { Playback.state.value.item?.let { a.openVideo(it, expandFrom = 1f) } }
@@ -68,9 +68,10 @@ class MiniPlayerBar private constructor(private val a: AppCompatActivity) : Defa
         a.lifecycle.addObserver(this)
         a.lifecycleScope.launch {
             a.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                combine(Playback.state, Playback.pip, Playback.watchActive) { st, pip, watch -> Triple(st, pip, watch) }.collect { (st, pip, watch) ->
+                combine(Playback.state, Playback.pip, Playback.watchActive, ShortsPlayback.active) { st, pip, watch, shorts -> arrayOf(st, pip, watch, shorts) }.collect { parts ->
+                    val st = parts[0] as Playback.State; val pip = parts[1] as Boolean; val watch = parts[2] as Boolean; val shorts = parts[3] as Boolean
                     val item = st.item
-                    if (pip || watch || item == null) { bar.visibility = View.GONE; player.player = null }
+                    if (pip || watch || shorts || item == null) { bar.visibility = View.GONE; player.player = null }
                     else {
                         anim?.cancel(); reset()
                         if (player.player == null) player.player = Playback.player
