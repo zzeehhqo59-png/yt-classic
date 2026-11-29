@@ -15,7 +15,10 @@ import androidx.lifecycle.repeatOnLifecycle
 import coil3.load
 import com.google.android.exoplayer2.Player
 import com.google.android.exoplayer2.ui.StyledPlayerView
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.sign
@@ -32,20 +35,13 @@ class MiniPlayerBar private constructor(private val a: AppCompatActivity) : Defa
     private val density = a.resources.displayMetrics.density
     private var anim: ValueAnimator? = null
 
-    private val ticker = object : Runnable {
-        override fun run() {
-            val p = Playback.player
-            if (p.duration > 0) progress.progress = (p.currentPosition * 1000 / p.duration).toInt()
-            progress.postDelayed(this, TICK_MS)
-        }
-    }
+    private var tickJob: Job? = null
     private val listener = object : Player.Listener {
-        override fun onIsPlayingChanged(isPlaying: Boolean) = updatePlayIcon()
+        override fun onIsPlayingChanged(isPlaying: Boolean) { updatePlayIcon(); if (isPlaying) startTick() }
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = updatePlayIcon()
     }
 
     companion object {
-        private const val TICK_MS = 500L
         /** Share of the way up past which a released swipe opens the watch page (below it the bar snaps back). */
         private const val OPEN_AT = 0.5f
 
@@ -80,6 +76,7 @@ class MiniPlayerBar private constructor(private val a: AppCompatActivity) : Defa
                         if (player.player == null) player.player = Playback.player
                         bar.visibility = View.VISIBLE
                         bar.post { MiniTarget.remember(bar) }
+                        startTick()
                     }
                     if (item != null) {
                         bar.contentDescription = item.title
@@ -97,7 +94,7 @@ class MiniPlayerBar private constructor(private val a: AppCompatActivity) : Defa
         if (allowed()) player.player = Playback.player
         Playback.player.addListener(listener)
         updatePlayIcon()
-        progress.removeCallbacks(ticker); progress.post(ticker)
+        startTick()
     }
 
     override fun onResume(owner: LifecycleOwner) {
@@ -107,9 +104,21 @@ class MiniPlayerBar private constructor(private val a: AppCompatActivity) : Defa
     }
 
     override fun onStop(owner: LifecycleOwner) {
-        progress.removeCallbacks(ticker)
+        tickJob?.cancel(); tickJob = null
         Playback.player.removeListener(listener)
         player.player = null
+    }
+
+    private fun startTick() {
+        if (tickJob?.isActive == true) return
+        tickJob = a.lifecycleScope.launch {
+            while (isActive) {
+                val p = Playback.player
+                if (allowed() && p.duration > 0) progress.progress = (p.currentPosition * 1000 / p.duration).toInt()
+                if (!ProgressTick.shouldTick(p.isPlaying, p.playbackState)) break
+                delay(ProgressTick.INTERVAL_MS)
+            }
+        }
     }
 
     private fun updatePlayIcon() { play.setImageResource(if (Playback.player.playWhenReady) R.drawable.ic_pause else R.drawable.ic_play) }

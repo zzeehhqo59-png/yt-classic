@@ -202,6 +202,8 @@ class WatchLayer private constructor(private val a: AppCompatActivity, private v
         root.bringToFront()
         shrink.leaving = false
         reattach()
+        // onStart often ran before the overlay was open, so the progress ticker was never started
+        ctl.attach()
         // a new layer (other screen / recreated activity) reopening the playing video gets no state change: sync now
         render(Playback.state.value)
         applyLayout(a.resources.configuration)
@@ -217,6 +219,7 @@ class WatchLayer private constructor(private val a: AppCompatActivity, private v
         expanded = false
         backCb.isEnabled = false
         root.visibility = View.GONE
+        if (::ctl.isInitialized) ctl.detach()
         playerView.player = null
         if (!inPip) Playback.watchActive.value = false
         runCatching { a.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }

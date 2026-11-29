@@ -9,6 +9,11 @@ import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import coil3.load
 import com.google.android.exoplayer2.C
 import com.google.android.exoplayer2.Player
@@ -73,12 +78,10 @@ class WatchControls(private val a: AppCompatActivity, private val root: View, pr
     lateinit var chapters: WatchChapters
         private set
     private val hideCtl = Runnable { show(false) }
-    private val ticker = object : Runnable {
-        override fun run() { updateTime(); playerView.postDelayed(this, 500) }
-    }
+    private var tickJob: Job? = null
     private val ctlListener = object : Player.Listener {
-        override fun onIsPlayingChanged(isPlaying: Boolean) { updatePlayButton(); scheduleHide() }
-        override fun onPlaybackStateChanged(state: Int) { updatePlayButton(); updateTime() }
+        override fun onIsPlayingChanged(isPlaying: Boolean) { updatePlayButton(); scheduleHide(); if (isPlaying) startTick() }
+        override fun onPlaybackStateChanged(state: Int) { updatePlayButton(); updateTime(); if (ProgressTick.shouldTick(player.isPlaying, state)) startTick() }
         override fun onTracksChanged(t: com.google.android.exoplayer2.Tracks) { tracks.applyPrefs(); updateCC() }
     }
 
@@ -373,13 +376,25 @@ class WatchControls(private val a: AppCompatActivity, private val root: View, pr
 
     fun attach() {
         player.addListener(ctlListener)
-        playerView.removeCallbacks(ticker); playerView.post(ticker)
+        startTick()
         updatePlayButton(); tracks.applyFont(); updateCC()
     }
 
     fun detach() {
+        tickJob?.cancel(); tickJob = null
         player.removeListener(ctlListener)
-        playerView.removeCallbacks(ticker)
+    }
+
+    /** Progress bar keeps moving while playing; the job is cancelled in [detach] / when the activity stops. */
+    private fun startTick() {
+        if (tickJob?.isActive == true) return
+        tickJob = a.lifecycleScope.launch {
+            while (isActive) {
+                updateTime()
+                if (!ProgressTick.shouldTick(player.isPlaying, player.playbackState)) break
+                delay(ProgressTick.INTERVAL_MS)
+            }
+        }
     }
 
     fun release() { storyboard?.release() }
