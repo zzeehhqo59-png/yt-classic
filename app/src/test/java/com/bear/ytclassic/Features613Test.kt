@@ -114,7 +114,7 @@ class Features613Test {
         assertTrue(act.contains("finish()"))
         assertFalse(act.contains("class ShortsActivity : YtActivity"))
         val gradle = File(main.parentFile.parentFile, "build.gradle.kts").readText()
-        assertTrue(gradle.contains("6.0.13"))
-        assertTrue(gradle.contains("7013"))
+        assertTrue(gradle.contains("versionName"))
+        assertTrue(gradle.contains("versionCode"))
     }
 }

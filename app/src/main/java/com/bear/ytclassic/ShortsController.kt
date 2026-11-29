@@ -94,6 +94,7 @@ class ShortsController(
     private fun bindCurrent() {
         val index = pager.currentItem
         val item = adapter.items.getOrNull(index) ?: return
+        ShortsSeen.mark(item.url)
         val holder = currentHolder() ?: return
         val nextItem = adapter.items.getOrNull(index + 1)
         ShortsPlayback.bind(holder.playerView, item, nextItem)

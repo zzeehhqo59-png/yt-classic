@@ -18,17 +18,22 @@ class ShortsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        setContentView(R.layout.activity_shorts)
-        hideSystemBars()
-        val items = ShortsSession.items
-        if (items.isEmpty()) { finish(); return }
-        val c = ShortsController(findViewById(R.id.shortsRoot), lifecycleScope)
-        c.attachWindow(window)
-        c.load(items, ShortsSession.index, ShortsSession.pager)
-        controller = c
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() { finish() }
-        })
+        try {
+            setContentView(R.layout.shorts_feed)
+            hideSystemBars()
+            val items = ShortsSession.items
+            if (items.isEmpty()) { finish(); return }
+            val root = findViewById<View>(R.id.shortsRoot)
+            val c = ShortsController(root, lifecycleScope)
+            c.attachWindow(window)
+            c.load(items, ShortsSession.index, ShortsSession.pager)
+            controller = c
+            onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() { finish() }
+            })
+        } catch (e: Throwable) {
+            showSafeError()
+        }
     }
 
     override fun onResume() {
@@ -50,6 +55,10 @@ class ShortsActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
+    private fun showSafeError() {
+        runCatching { setContentView(ShortsCrashGuard.errorView(this)) }
+    }
+
     private fun hideSystemBars() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val c = WindowInsetsControllerCompat(window, window.decorView)
@@ -58,6 +67,5 @@ class ShortsActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
         window.statusBarColor = 0x00000000
         window.navigationBarColor = 0x00000000
-        findViewById<View>(android.R.id.content)
     }
 }

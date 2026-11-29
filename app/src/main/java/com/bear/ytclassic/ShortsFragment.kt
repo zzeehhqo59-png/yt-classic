@@ -12,13 +12,28 @@ class ShortsFragment : Fragment() {
     private var controller: ShortsController? = null
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, s: Bundle?): View =
-        inflater.inflate(R.layout.fragment_shorts, container, false)
+        try {
+            inflater.inflate(R.layout.shorts_feed, container, false)
+        } catch (e: Throwable) {
+            ShortsCrashGuard.errorView(inflater.context)
+        }
 
     override fun onViewCreated(view: View, s: Bundle?) {
-        val c = ShortsController(view.findViewById(R.id.shortsRoot), viewLifecycleOwner.lifecycleScope)
-        activity?.window?.let { c.attachWindow(it) }
-        c.loadFeed()
-        controller = c
+        if (view.findViewById<View>(R.id.shortsRoot) == null) return
+        try {
+            val c = ShortsController(view.findViewById(R.id.shortsRoot), viewLifecycleOwner.lifecycleScope)
+            activity?.window?.let { c.attachWindow(it) }
+            c.loadFeed()
+            controller = c
+        } catch (e: Throwable) {
+            // Inflation already succeeded; replace with the Thai error so the tab stays up.
+            (view as? ViewGroup)?.let { g ->
+                g.removeAllViews()
+                g.addView(ShortsCrashGuard.errorView(g.context), ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
+                ))
+            }
+        }
     }
 
     override fun onResume() {
