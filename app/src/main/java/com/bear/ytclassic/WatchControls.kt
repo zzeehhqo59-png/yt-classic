@@ -48,15 +48,18 @@ class WatchControls(private val a: AppCompatActivity, private val root: View, pr
     var shown = false
         private set
     private fun dp(v: Float) = v * a.resources.displayMetrics.density
-    private lateinit var seekLeft: TextView
-    private lateinit var seekRight: TextView
+    private lateinit var seekOverlay: SeekOverlay
     private var seekSide = 0
     private var seekAccum = 0
     private var lastSeekAt = 0L
+    private var seeking = false
     private val hideSeek = Runnable {
-        seekLeft.animate().alpha(0f).setDuration(250).start()
-        seekRight.animate().alpha(0f).setDuration(250).start()
-        seekAccum = 0; seekSide = 0
+        seekOverlay.fadeOut {
+            seeking = false
+            seekAccum = 0
+            seekSide = 0
+            applyBarVis()
+        }
     }
     private lateinit var controls: View
     lateinit var seek: YtSeekBar
@@ -99,8 +102,7 @@ class WatchControls(private val a: AppCompatActivity, private val root: View, pr
     private fun speedLabel(f: Float) = if (f == 1f) "ปกติ" else (if (f % 1f == 0f) "${f.toInt()}" else "$f") + "x"
 
     fun setup() {
-        seekLeft = root.findViewById(R.id.seekLeft)
-        seekRight = root.findViewById(R.id.seekRight)
+        seekOverlay = root.findViewById(R.id.seekOverlay)
         controls = root.findViewById(R.id.controls)
         seek = root.findViewById(R.id.seek)
         btnPlay = root.findViewById(R.id.btnPlay)
@@ -203,7 +205,13 @@ class WatchControls(private val a: AppCompatActivity, private val root: View, pr
         val pw = dp(if (land) 200f else 144f).toInt()
         previewImg.layoutParams = previewImg.layoutParams.apply { width = pw; height = pw * 9 / 16 }
         (previewBox.layoutParams as FrameLayout.LayoutParams).let { it.bottomMargin = if (land) rowH + dp(44f).toInt() else dp(18f).toInt(); previewBox.layoutParams = it }
-        seek.visibility = if (host.inPip || (land && !shown)) View.GONE else View.VISIBLE
+        applyBarVis()
+    }
+
+    private fun applyBarVis() {
+        if (!::seek.isInitialized) return
+        val showLine = !host.inPip && (shown || seeking || !host.isLandscape())
+        seek.visibility = if (showLine) View.VISIBLE else View.GONE
     }
 
     fun show(show0: Boolean, animate: Boolean = true) {
@@ -216,8 +224,8 @@ class WatchControls(private val a: AppCompatActivity, private val root: View, pr
         } else if (animate && controls.visibility == View.VISIBLE) {
             controls.animate().alpha(0f).setDuration(200).withEndAction { if (!shown) controls.visibility = View.GONE }.start()
         } else controls.visibility = View.GONE
-        seek.showKnob = show; seek.isEnabled = show && !live
-        seek.visibility = if (host.inPip || (host.isLandscape() && !show)) View.GONE else View.VISIBLE
+        seek.showKnob = show && !seeking; seek.isEnabled = show && !live && !seeking
+        applyBarVis()
         host.onControlsVisibility(); updatePlayButton(); updateTime(); updateCC()
         btnAutoplay.checked = Prefs.autoplay
         scheduleHide()
@@ -320,8 +328,8 @@ class WatchControls(private val a: AppCompatActivity, private val root: View, pr
             override fun onDown(e: MotionEvent) = true
             override fun onDoubleTap(e: MotionEvent): Boolean { seekBy(e); return true }
             override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
-                val side = if (e.x < playerView.width / 2f) -1 else 1
-                if (System.currentTimeMillis() - lastSeekAt < 800 && side == seekSide) { seekBy(e); return true }
+                val side = SeekLogic.sideOf(e.x, playerView.width.toFloat())
+                if (SeekLogic.isFollowUp(System.currentTimeMillis(), lastSeekAt, side, seekSide)) { seekBy(e); return true }
                 show(!shown)
                 return true
             }
@@ -333,17 +341,17 @@ class WatchControls(private val a: AppCompatActivity, private val root: View, pr
 
     private fun seekBy(e: MotionEvent) {
         if (qualities.isEmpty() || live) return
-        val side = if (e.x < playerView.width / 2f) -1 else 1
-        if (side != seekSide) seekAccum = 0
-        seekSide = side
-        seekAccum += 10
+        val next = SeekLogic.tap(SeekLogic.State(seekSide, seekAccum), SeekLogic.sideOf(e.x, playerView.width.toFloat()))
+        seekSide = next.side
+        seekAccum = next.accum
         lastSeekAt = System.currentTimeMillis()
-        if (side < 0) player.seekBack() else player.seekForward()
-        val tv = if (side < 0) seekLeft else seekRight
-        (if (side < 0) seekRight else seekLeft).alpha = 0f
-        tv.text = if (side < 0) "◀◀\n$seekAccum วินาที" else "▶▶\n$seekAccum วินาที"
-        tv.animate().cancel(); tv.alpha = 1f
-        playerView.removeCallbacks(hideSeek); playerView.postDelayed(hideSeek, 700)
+        if (next.side < 0) player.seekBack() else player.seekForward()
+        seeking = true
+        if (shown) show(false) else applyBarVis()
+        updateTime()
+        seekOverlay.pulse(next.side, next.accum)
+        playerView.removeCallbacks(hideSeek)
+        playerView.postDelayed(hideSeek, SeekLogic.HOLD_MS)
     }
 
 
@@ -382,6 +390,11 @@ class WatchControls(private val a: AppCompatActivity, private val root: View, pr
 
     fun detach() {
         tickJob?.cancel(); tickJob = null
+        playerView.removeCallbacks(hideSeek)
+        if (::seekOverlay.isInitialized) seekOverlay.cancel()
+        seeking = false
+        seekAccum = 0
+        seekSide = 0
         player.removeListener(ctlListener)
     }
 
