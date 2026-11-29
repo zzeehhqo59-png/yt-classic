@@ -15,8 +15,19 @@ object ShortsMixer {
         return out
     }
 
-    fun mix(buckets: List<List<VideoItem>>, seen: Set<String>, random: Random): List<VideoItem> {
-        val fresh = ShortsLogic.dedupe(buckets.flatten()).filter { it.url.isNotEmpty() && it.url !in seen }
+    fun allowed(v: VideoItem, hiddenVideos: Set<String>, hiddenChannels: Set<String>): Boolean =
+        v.url.isNotEmpty() && v.url !in hiddenVideos && Recommender.channelKey(v) !in hiddenChannels
+
+    fun mix(
+        buckets: List<List<VideoItem>>,
+        seen: Set<String>,
+        random: Random,
+        hiddenVideos: Set<String> = emptySet(),
+        hiddenChannels: Set<String> = emptySet(),
+    ): List<VideoItem> {
+        val fresh = ShortsLogic.dedupe(buckets.flatten()).filter {
+            it.url !in seen && allowed(it, hiddenVideos, hiddenChannels)
+        }
         if (fresh.size <= 1) return fresh
         val out = ArrayList(fresh)
         // Fisher–Yates with the injected Random so tests are deterministic.

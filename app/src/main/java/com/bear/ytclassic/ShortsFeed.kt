@@ -77,11 +77,17 @@ class MixedShortsPager(
                     async { runCatching { p.next() }.getOrDefault(emptyList()) }
                 }.awaitAll()
             }
-            val mixed = ShortsMixer.mix(buckets, seen, random)
+            val hidden = hiddenLists()
+            val mixed = ShortsMixer.mix(buckets, seen, random, hidden.first, hidden.second)
             mixed.forEach { seen.add(it.url); ShortsSeen.mark(it.url) }
             if (mixed.isNotEmpty()) return mixed
             tries++
         }
         return emptyList()
     }
+}
+
+private fun hiddenLists(): Pair<Set<String>, Set<String>> {
+    val snap = runCatching { HiddenRecs.snapshot() }.getOrNull() ?: return emptySet<String>() to emptySet()
+    return snap.videos.keys to snap.channels
 }

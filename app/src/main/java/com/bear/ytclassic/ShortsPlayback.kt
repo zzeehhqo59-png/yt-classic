@@ -30,6 +30,103 @@ object ShortsPlayback {
     private val _ui = MutableStateFlow(Ui())
     val ui: StateFlow<Ui> = _ui
 
+    data class Clip(
+        val url: String,
+        val likeCount: Long = -1,
+        val description: CharSequence = "",
+        val heights: List<Int> = emptyList(),
+        val qualityIndex: Int = 0,
+        val autoIndex: Int = 0,
+        val hasCaptions: Boolean = false,
+    ) {
+        val height: Int get() = heights.getOrNull(qualityIndex) ?: 0
+    }
+
+    private val prepared = LinkedHashMap<String, ShortsPrepare.Result>()
+    private val _clip = MutableStateFlow<Clip?>(null)
+    val clipMeta: StateFlow<Clip?> = _clip
+    var ccOn: Boolean = Prefs.ccEnabled
+        private set
+    var userPickedQuality: Boolean = false
+        private set
+    var muted: Boolean = false
+        private set
+
+    fun clip(url: String?): Clip? = url?.let { u ->
+        prepared[u]?.let { toClip(u, it) } ?: _clip.value?.takeIf { it.url == u }
+    }
+
+    fun progress(): Pair<Long, Long> {
+        val p = current ?: return 0L to 0L
+        return p.currentPosition to p.duration.coerceAtLeast(0L)
+    }
+
+    fun toggleMute(): Boolean {
+        muted = !muted
+        applyVolume()
+        return muted
+    }
+
+    fun setCaptions(on: Boolean) {
+        ccOn = on
+        rebuildCurrent(qualityIndex = currentIndex(), userPicked = userPickedQuality)
+    }
+
+    fun setQuality(index: Int) {
+        val url = currentUrl ?: return
+        val r = prepared[url] ?: return
+        userPickedQuality = index >= 0
+        val idx = if (index < 0) r.autoIndex else index
+        rebuildCurrent(qualityIndex = idx, userPicked = userPickedQuality)
+    }
+
+    private fun currentIndex(): Int = currentUrl?.let { prepared[it]?.qualityIndex } ?: 0
+
+    private fun rebuildCurrent(qualityIndex: Int, userPicked: Boolean) {
+        userPickedQuality = userPicked
+        val url = currentUrl ?: return
+        val r = prepared[url] ?: return
+        val built = ShortsPrepare.rebuild(r, dsFactory, qualityIndex, ccOn)
+        remember(url, built)
+        val player = current ?: return
+        val pos = player.currentPosition
+        player.setMediaSource(built.source, pos)
+        player.prepare()
+        player.playWhenReady = true
+        applyVolume()
+        applyTextTrack(player)
+        resumeOnVisible = true
+        syncUi()
+    }
+
+    private fun toClip(url: String, r: ShortsPrepare.Result) = Clip(
+        url = url,
+        likeCount = r.likeCount,
+        description = r.description,
+        heights = r.built.qualities.map { it.height },
+        qualityIndex = r.qualityIndex,
+        autoIndex = r.autoIndex,
+        hasCaptions = r.hasCaptions,
+    )
+
+    private fun remember(url: String, r: ShortsPrepare.Result) {
+        prepared[url] = r
+        while (prepared.size > 8) prepared.remove(prepared.keys.first())
+        if (url == currentUrl) _clip.value = toClip(url, r)
+    }
+
+    private fun applyVolume() {
+        val vol = if (muted) 0f else 1f
+        current?.volume = vol
+        next?.volume = vol
+    }
+
+    private fun applyTextTrack(player: ExoPlayer) {
+        val tb = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_TEXT)
+        tb.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !ccOn)
+        player.trackSelectionParameters = tb.build()
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var app: Context? = null
     private var current: ExoPlayer? = null
@@ -119,6 +216,8 @@ object ShortsPlayback {
         current = null; next = null
         currentUrl = null; nextUrl = null; nextSource = null; nextReady = false
         resumeOnVisible = false
+        prepared.clear()
+        _clip.value = null
         _ui.value = Ui()
         active.value = false
     }
@@ -172,6 +271,8 @@ object ShortsPlayback {
         nextReady = false
         current?.playWhenReady = true
         resumeOnVisible = true
+        applyVolume()
+        currentUrl?.let { u -> prepared[u]?.let { remember(u, it) } }
         boundView?.get()?.player = current
         History.record(itemForUrl(url) ?: return true)
         syncUi()
@@ -200,6 +301,8 @@ object ShortsPlayback {
                     player.prepare()
                     player.repeatMode = Player.REPEAT_MODE_ONE
                     player.playWhenReady = true
+                    applyVolume()
+                    applyTextTrack(player)
                     resumeOnVisible = true
                     syncUi()
                 },
@@ -233,22 +336,11 @@ object ShortsPlayback {
         }
     }
 
-    private suspend fun prepareSource(item: VideoItem): MediaSource = withContext(Dispatchers.IO) {
-        val info = Repo.stream(item.url)
-        val built = StreamSources.build(info, dsFactory, null, Prefs.audioLanguage)
-        if (built.qualities.isEmpty()) error("no streams")
-        val want = Prefs.qualityWifi
-        val idx = ShortsLogic.pickQualityIndex(built.qualities.map { it.height }, want)
-        withContext(Dispatchers.Main) { /* MediaSource factories touch the player thread later */ }
-        History.updateMeta(
-            item.url,
-            info.uploaderUrl ?: item.channelUrl,
-            info.uploaderAvatars.pick(88) ?: item.avatar,
-            if (info.duration > 0) info.duration else item.durationSec,
-            info.name.ifBlank { item.title },
-            shortForm = true,
-        )
-        built.qualities[idx].build()
+    private suspend fun prepareSource(item: VideoItem): MediaSource {
+        lastItem = item
+        val r = ShortsPrepare.load(item, dsFactory, Prefs.qualityWifi, ccOn)
+        withContext(Dispatchers.Main) { remember(item.url, r) }
+        return r.source
     }
 
     private fun syncUi() {

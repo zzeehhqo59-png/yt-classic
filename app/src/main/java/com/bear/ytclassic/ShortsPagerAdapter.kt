@@ -1,171 +1,267 @@
 package com.bear.ytclassic
 
 import android.annotation.SuppressLint
+import android.graphics.Color
+import android.view.GestureDetector
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
-import android.view.GestureDetector
+import android.widget.ImageButton
 import android.widget.ImageView
-import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.view.GestureDetectorCompat
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.exoplayer2.ui.StyledPlayerView
-import coil3.load
-import coil3.request.crossfade
 
-class ShortsPagerAdapter(
-    private val onNearEnd: () -> Unit,
-) : RecyclerView.Adapter<ShortsPagerAdapter.Holder>() {
-    val items = ArrayList<VideoItem>()
+interface ShortsPageHost {
+    fun pagerLeftIdle(): Boolean
+    fun notePointerDown()
+    fun isCurrentPage(position: Int): Boolean
+    fun chromeHidden(): Boolean
+    fun commentsOpen(): Boolean
+    fun restoreChrome()
+    fun onLike(item: VideoItem)
+    fun onComment(item: VideoItem)
+    fun onSave(item: VideoItem)
+    fun onShare(item: VideoItem)
+    fun onFollow(item: VideoItem)
+}
+
+class ShortsPagerAdapter(private val host: ShortsPageHost) : RecyclerView.Adapter<ShortsPagerAdapter.Holder>() {
+    var items: List<VideoItem> = emptyList()
+        private set
     var currentIndex = 0
         private set
 
     @SuppressLint("NotifyDataSetChanged")
     fun set(list: List<VideoItem>, start: Int) {
-        items.clear()
-        items.addAll(list)
-        currentIndex = start.coerceIn(0, (items.size - 1).coerceAtLeast(0))
+        items = list
+        currentIndex = start.coerceIn(0, (list.size - 1).coerceAtLeast(0))
         notifyDataSetChanged()
     }
 
     fun append(more: List<VideoItem>) {
-        val fresh = more.filter { n -> items.none { it.url == n.url } }
-        if (fresh.isEmpty()) return
+        if (more.isEmpty()) return
         val s = items.size
-        items.addAll(fresh)
-        notifyItemRangeInserted(s, fresh.size)
+        items = items + more
+        notifyItemRangeInserted(s, more.size)
     }
 
-    fun markCurrent(index: Int) {
-        currentIndex = index
-        if (ShortsLogic.shouldLoadMore(index, items.size, true)) onNearEnd()
+    fun markCurrent(index: Int) { currentIndex = index }
+
+    private val commentCounts = HashMap<String, Long>()
+    private val holders = HashSet<Holder>()
+
+    fun setCommentCount(url: String, n: Long) {
+        commentCounts[url] = n
+        val i = items.indexOfFirst { it.url == url }
+        if (i >= 0) notifyItemChanged(i, PAYLOAD_COUNTS)
+    }
+
+    fun commentCount(url: String): Long = commentCounts[url] ?: -1L
+
+    @SuppressLint("NotifyDataSetChanged")
+    fun removeWhere(pred: (VideoItem) -> Boolean): Int {
+        val next = items.filterNot(pred)
+        val gone = items.size - next.size
+        if (gone == 0) return 0
+        items = next
+        currentIndex = currentIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
+        notifyDataSetChanged()
+        return gone
+    }
+
+    fun refresh(item: VideoItem) {
+        val i = items.indexOfFirst { it.url == item.url }
+        if (i >= 0) notifyItemChanged(i, PAYLOAD_COUNTS)
+    }
+
+    fun tickProgress() {
+        holders.forEach { it.syncProgress() }
     }
 
     override fun getItemCount() = items.size
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
         val v = LayoutInflater.from(parent.context).inflate(R.layout.item_shorts_page, parent, false)
-        return Holder(v)
+        return Holder(v).also { setupGestures(it) }
     }
 
-    override fun onBindViewHolder(h: Holder, position: Int) = h.bind(items[position])
+    override fun onBindViewHolder(h: Holder, position: Int) = bind(h, items[position], full = true)
+
+    override fun onBindViewHolder(h: Holder, position: Int, payloads: MutableList<Any>) {
+        if (payloads.isEmpty()) onBindViewHolder(h, position)
+        else bind(h, items[position], full = false)
+    }
+
+    override fun onViewAttachedToWindow(h: Holder) { holders += h }
+    override fun onViewDetachedFromWindow(h: Holder) { holders -= h }
 
     override fun onViewRecycled(h: Holder) {
-        h.playerView.player = null
+        holders -= h
+        if (h.playerView.player === ShortsPlayback.currentPlayer()) ShortsPlayback.unbind(h.playerView)
+        else h.playerView.player = null
+        h.item = null
     }
 
-    inner class Holder(v: View) : RecyclerView.ViewHolder(v) {
-        val playerView: StyledPlayerView = v.findViewById(R.id.playerView)
-        private val thumb: ImageView = v.findViewById(R.id.thumb)
-        private val playIcon: ImageView = v.findViewById(R.id.playIcon)
-        private val heartAnim: ImageView = v.findViewById(R.id.heartAnim)
-        private val title: TextView = v.findViewById(R.id.title)
-        private val channel: TextView = v.findViewById(R.id.channel)
-        private val btnChannel: ImageView = v.findViewById(R.id.btnChannel)
-        private val btnLike: ImageView = v.findViewById(R.id.btnLike)
-        private val btnShare: ImageView = v.findViewById(R.id.btnShare)
-        private val btnMore: ImageView = v.findViewById(R.id.btnMore)
-        val progress: ProgressBar = v.findViewById(R.id.progressLine)
-        private val error: TextView = v.findViewById(R.id.errorText)
-        private val loading: View = v.findViewById(R.id.loading)
-        private var item: VideoItem? = null
+    fun bindPlayer(position: Int, view: StyledPlayerView?) {
+        val item = items.getOrNull(position) ?: return
+        val next = items.getOrNull(position + 1)
+        val pv = view ?: holders.firstOrNull { it.bindingAdapterPosition == position }?.playerView ?: return
+        ShortsPlayback.bind(pv, item, next)
+    }
 
-        fun bind(v: VideoItem) {
-            item = v
-            title.text = v.title
-            channel.text = v.channel
-            thumb.visibility = View.VISIBLE
-            if (thumb.tag != v.thumb) {
-                thumb.tag = v.thumb
-                thumb.load(v.thumb) { crossfade(true) }
-            }
-            btnChannel.loadAvatar(v.avatar)
-            refreshLike()
-            error.visibility = View.GONE
-            playIcon.visibility = View.GONE
-            setupGestures()
-            btnChannel.setOnClickListener {
-                val it = item ?: return@setOnClickListener
-                it.channelUrl?.let { url -> btnChannel.context.openChannel(url, it.channel, it.avatar) }
-            }
-            btnLike.setOnClickListener { toggleLike() }
-            btnShare.setOnClickListener {
-                val it = item ?: return@setOnClickListener
-                btnShare.context.shareUrl(ShortsLogic.shareUrl(it.url))
-            }
-            btnMore.setOnClickListener { it.showVideoMenu(item ?: return@setOnClickListener) }
+    private fun bind(h: Holder, item: VideoItem, full: Boolean) {
+        h.item = item
+        if (full) {
+            h.title.text = item.title
+            h.name.text = ShortsClip.handle(item.channel, item.channelUrl)
+            h.avatar.loadAvatar(item.avatar)
+            h.error.setOnClickListener { ShortsPlayback.bind(h.playerView, item, items.getOrNull(h.bindingAdapterPosition + 1)) }
+            h.like.setOnClickListener { toggleLike(item, h.itemView.context); syncActions(h, item) }
+            h.comment.setOnClickListener { host.onComment(item) }
+            h.save.setOnClickListener { host.onSave(item); syncActions(h, item) }
+            h.share.setOnClickListener { h.itemView.context.shareUrl(ShortsLogic.shareUrl(item.url)) }
+            h.follow.setOnClickListener { host.onFollow(item); syncActions(h, item) }
         }
+        syncActions(h, item)
+        syncChrome(h)
+        syncPlayIcon(h)
+        h.syncProgress()
+    }
 
-        fun onCurrent(playing: Boolean, loadingOn: Boolean, err: String?) {
-            val ready = playing || !loadingOn
-            if (ready && err == null) thumb.visibility = View.GONE else thumb.visibility = View.VISIBLE
-            loading.visibility = if (loadingOn && err == null) View.VISIBLE else View.GONE
-            playIcon.visibility = if (!playing && err == null && !loadingOn) View.VISIBLE else View.GONE
-            error.visibility = if (err != null) View.VISIBLE else View.GONE
-            error.text = err.orEmpty()
-        }
+    private fun syncActions(h: Holder, item: VideoItem) {
+        val liked = Likes.state(item.url) > 0
+        h.like.setColorFilter(if (liked) Color.RED else Color.WHITE)
+        val remote = ShortsPlayback.clip(item.url)?.likeCount ?: -1L
+        h.likeCount.text = ShortsClip.countLabel(if (remote > 0) remote else if (liked) 1 else 0)
+        val comments = commentCount(item.url)
+        h.commentCount.text = ShortsClip.countLabel(comments)
+        val saved = Playlists.contains(Playlists.WATCH_LATER, item.url)
+        h.save.setImageResource(if (saved) R.drawable.ic_bookmark else R.drawable.ic_bookmark_border)
+        val url = item.channelUrl
+        val followed = !url.isNullOrBlank() && Subs.isSubscribed(url)
+        h.follow.text = if (followed) "ติดตามแล้ว" else "ติดตาม"
+        h.follow.setBackgroundResource(if (followed) R.drawable.bg_shorts_following else R.drawable.bg_shorts_follow)
+        h.follow.visibility = if (url.isNullOrBlank()) View.GONE else View.VISIBLE
+    }
 
-        fun refreshLike() {
-            val filled = ShortsLogic.heartFilled(Likes.state(item?.url.orEmpty()))
-            btnLike.setImageResource(if (filled) R.drawable.ic_heart else R.drawable.ic_heart_border)
-            btnLike.imageTintList = android.content.res.ColorStateList.valueOf(
-                if (filled) 0xFFFF2C55.toInt() else 0xFFFFFFFF.toInt(),
-            )
-        }
+    fun syncChrome() { holders.forEach { syncChrome(it) } }
 
-        private fun toggleLike() {
-            val it = item ?: return
-            val now = Likes.toggle(it, Likes.LIKE)
-            refreshLike()
-            Toast.makeText(btnLike.context, Likes.message(now, Likes.LIKE), Toast.LENGTH_SHORT).show()
-        }
+    private fun syncChrome(h: Holder) {
+        val show = !host.chromeHidden() && !host.commentsOpen()
+        val vis = if (show) View.VISIBLE else View.GONE
+        h.rail.visibility = vis
+        h.meta.visibility = vis
+        h.track.visibility = vis
+    }
 
-        fun likeFromDoubleTap() {
-            val it = item ?: return
-            val now = ShortsLogic.afterDoubleTapLike(Likes.state(it.url))
-            if (Likes.state(it.url) != now) Likes.set(it, now)
-            refreshLike()
-            pulseHeart()
-        }
+    fun syncPlayIcon() { holders.forEach { syncPlayIcon(it) } }
 
-        private fun pulseHeart() {
-            heartAnim.animate().cancel()
-            heartAnim.visibility = View.VISIBLE
-            heartAnim.alpha = 1f
-            heartAnim.scaleX = 0.4f
-            heartAnim.scaleY = 0.4f
-            heartAnim.animate().scaleX(1.15f).scaleY(1.15f).setDuration(160)
-                .withEndAction {
-                    heartAnim.animate().scaleX(1f).scaleY(1f).setDuration(80)
-                        .withEndAction {
-                            heartAnim.animate().alpha(0f).setStartDelay(200).setDuration(180)
-                                .withEndAction { heartAnim.visibility = View.GONE }
-                                .start()
-                        }.start()
-                }.start()
-        }
+    private fun syncPlayIcon(h: Holder) {
+        val current = host.isCurrentPage(h.bindingAdapterPosition)
+        val show = current && !ShortsPlayback.isPlaying() && ShortsPlayback.ui.value.error == null && !ShortsPlayback.ui.value.loading
+        h.play.visibility = if (show) View.VISIBLE else View.GONE
+        h.loading.visibility = if (current && ShortsPlayback.ui.value.loading) View.VISIBLE else View.GONE
+        h.error.visibility = if (current && ShortsPlayback.ui.value.error != null) View.VISIBLE else View.GONE
+    }
 
-        @SuppressLint("ClickableViewAccessibility")
-        private fun setupGestures() {
-            val detector = GestureDetectorCompat(itemView.context, object : GestureDetector.SimpleOnGestureListener() {
-                override fun onDown(e: MotionEvent): Boolean = true
-                override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
-                    ShortsPlayback.togglePlay()
-                    return true
+    private fun toggleLike(item: VideoItem, ctx: android.content.Context) {
+        val now = Likes.toggle(item, Likes.LIKE)
+        Toast.makeText(ctx, Likes.message(now, Likes.LIKE), Toast.LENGTH_SHORT).show()
+    }
+
+    private fun likeFromDoubleTap(item: VideoItem) {
+        val now = ShortsLogic.afterDoubleTapLike(Likes.state(item.url))
+        if (Likes.state(item.url) != now) Likes.set(item, now)
+    }
+
+    private fun setupGestures(h: Holder) {
+        val slop = ViewConfiguration.get(h.itemView.context).scaledTouchSlop.toFloat()
+        var downX = 0f
+        var downY = 0f
+        var cancelled = false
+        var travel = 0f
+        val gd = GestureDetectorCompat(h.itemView.context, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent): Boolean = true
+            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                when (ShortsTap.onConfirmedTap(
+                    isCurrentPage = host.isCurrentPage(h.bindingAdapterPosition),
+                    pagerLeftIdleDuringPointer = host.pagerLeftIdle(),
+                    cancelled = cancelled,
+                    travelPx = travel,
+                    touchSlopPx = slop,
+                    chromeHidden = host.chromeHidden(),
+                )) {
+                    ShortsTap.Action.TogglePlay -> {
+                        ShortsPlayback.togglePlay()
+                        syncPlayIcon(h)
+                    }
+                    ShortsTap.Action.RestoreChrome -> host.restoreChrome()
+                    ShortsTap.Action.Ignore -> { }
                 }
-                override fun onDoubleTap(e: MotionEvent): Boolean {
-                    likeFromDoubleTap()
-                    return true
-                }
-            })
-            detector.setIsLongpressEnabled(false)
-            itemView.findViewById<View>(R.id.tapLayer).setOnTouchListener { _, ev ->
-                detector.onTouchEvent(ev)
-                ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_DOWN
+                return true
             }
+            override fun onDoubleTap(e: MotionEvent): Boolean {
+                if (host.chromeHidden()) { host.restoreChrome(); return true }
+                val item = h.item ?: return true
+                likeFromDoubleTap(item)
+                syncActions(h, item)
+                return true
+            }
+        })
+        gd.setIsLongpressEnabled(false)
+        h.tap.setOnTouchListener { _, ev ->
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = ev.x; downY = ev.y; cancelled = false; travel = 0f
+                    host.notePointerDown()
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    travel = maxOf(travel, ShortsTap.travel(ev.x - downX, ev.y - downY))
+                    if (travel > slop) cancelled = true
+                }
+                MotionEvent.ACTION_CANCEL -> cancelled = true
+            }
+            gd.onTouchEvent(ev)
+            ev.actionMasked == MotionEvent.ACTION_DOWN || ev.actionMasked == MotionEvent.ACTION_UP
         }
     }
+
+    class Holder(v: View) : RecyclerView.ViewHolder(v) {
+        var item: VideoItem? = null
+        val playerView: StyledPlayerView = v.findViewById(R.id.shortsPlayer)
+        val loading: View = v.findViewById(R.id.shortsLoading)
+        val error: TextView = v.findViewById(R.id.shortsError)
+        val play: View = v.findViewById(R.id.shortsPlay)
+        val tap: View = v.findViewById(R.id.shortsTap)
+        val rail: View = v.findViewById(R.id.shortsRail)
+        val meta: View = v.findViewById(R.id.shortsMeta)
+        val track: View = v.findViewById(R.id.shortsProgressTrack)
+        val bar: View = v.findViewById(R.id.shortsProgress)
+        val avatar: ImageView = v.findViewById(R.id.shortsAvatar)
+        val name: TextView = v.findViewById(R.id.shortsName)
+        val follow: TextView = v.findViewById(R.id.shortsFollow)
+        val title: TextView = v.findViewById(R.id.shortsTitle)
+        val like: ImageButton = v.findViewById(R.id.shortsLike)
+        val likeCount: TextView = v.findViewById(R.id.shortsLikeCount)
+        val comment: ImageButton = v.findViewById(R.id.shortsComment)
+        val commentCount: TextView = v.findViewById(R.id.shortsCommentCount)
+        val save: ImageButton = v.findViewById(R.id.shortsSave)
+        val share: ImageButton = v.findViewById(R.id.shortsShare)
+
+        fun syncProgress() {
+            val (pos, dur) = ShortsPlayback.progress()
+            val current = item?.url != null && ShortsPlayback.ui.value.url == item?.url
+            val f = if (current && dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f
+            val w = (track.width * f).toInt()
+            bar.layoutParams = bar.layoutParams.apply { width = w }
+            bar.requestLayout()
+        }
+    }
+
+    companion object { private const val PAYLOAD_COUNTS = "counts" }
 }

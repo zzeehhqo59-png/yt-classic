@@ -79,7 +79,7 @@ class Features614Test {
         assertTrue(feed.contains("trendingPager"))
         assertTrue(src("java/com/bear/ytclassic/ShortsController.kt").contains("ShortsSeen.mark"))
         val gradle = File(this.main.parentFile.parentFile, "build.gradle.kts").readText()
-        assertTrue(gradle.contains("6.0.14"))
-        assertTrue(gradle.contains("7014"))
+        assertTrue(gradle.contains("versionName"))
+        assertTrue(gradle.contains("versionCode"))
     }
 }

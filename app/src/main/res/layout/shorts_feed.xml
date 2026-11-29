@@ -3,12 +3,67 @@
     android:id="@+id/shortsRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#000000">
+    android:background="#000000"
+    android:fitsSystemWindows="false">
 
   <androidx.viewpager2.widget.ViewPager2
       android:id="@+id/shortsPager"
       android:layout_width="match_parent"
-      android:layout_height="match_parent"/>
+      android:layout_height="match_parent"
+      android:orientation="vertical"/>
+
+  <LinearLayout
+      android:id="@+id/shortsTopBar"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:orientation="horizontal"
+      android:gravity="center_vertical"
+      android:paddingStart="16dp"
+      android:paddingEnd="4dp"
+      android:paddingTop="8dp"
+      android:paddingBottom="8dp">
+
+    <TextView
+        android:id="@+id/shortsTopTitle"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:text="Shorts"
+        android:textColor="#FFFFFFFF"
+        android:textSize="22sp"
+        android:textStyle="bold"
+        android:shadowColor="#80000000"
+        android:shadowDx="0"
+        android:shadowDy="1"
+        android:shadowRadius="3"/>
+
+    <ImageButton
+        android:id="@+id/shortsMute"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:src="@drawable/ic_volume_up"
+        android:contentDescription="ปิดเสียง"
+        android:padding="10dp"/>
+
+    <ImageButton
+        android:id="@+id/shortsSearch"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:src="@drawable/ic_search"
+        android:contentDescription="ค้นหา"
+        android:padding="10dp"/>
+
+    <ImageButton
+        android:id="@+id/shortsMore"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:src="@drawable/ic_more_vert"
+        android:contentDescription="เพิ่มเติม"
+        android:padding="10dp"/>
+  </LinearLayout>
 
   <ProgressBar
       android:id="@+id/progress"

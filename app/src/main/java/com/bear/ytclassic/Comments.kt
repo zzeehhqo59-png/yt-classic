@@ -1,6 +1,11 @@
 package com.bear.ytclassic
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
+import android.widget.ImageButton
+import android.widget.PopupMenu
+import android.widget.Toast
 import android.text.method.LinkMovementMethod
 import android.view.LayoutInflater
 import android.view.View
@@ -80,14 +85,20 @@ fun showCommentsSheet(c: Context, info: CommentsInfo, topPx: Int) {
     dlg.show()
 }
 
-private class CommentAdapter(private val scope: kotlinx.coroutines.CoroutineScope, private val url: String) : RecyclerView.Adapter<CommentAdapter.VH>() {
+internal class CommentAdapter(
+    private val scope: kotlinx.coroutines.CoroutineScope,
+    private val url: String,
+    private val shorts: Boolean = false,
+) : RecyclerView.Adapter<CommentAdapter.VH>() {
     class Row(val c: CommentsInfoItem, val reply: Boolean) { var expanded = false; var loading = false; var shownReplies = 0 }
     private val rows = ArrayList<Row>()
 
     fun addTop(items: List<CommentsInfoItem>) { val s = rows.size; rows.addAll(items.map { Row(it, false) }); notifyItemRangeInserted(s, items.size) }
 
     override fun getItemCount() = rows.size
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = VH(LayoutInflater.from(parent.context).inflate(R.layout.item_comment, parent, false))
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = VH(
+        LayoutInflater.from(parent.context).inflate(if (shorts) R.layout.item_shorts_comment else R.layout.item_comment, parent, false)
+    )
 
     override fun onBindViewHolder(h: VH, position: Int) {
         val r = rows[position]; val c = r.c
@@ -96,7 +107,25 @@ private class CommentAdapter(private val scope: kotlinx.coroutines.CoroutineScop
         h.avatar.layoutParams.apply { val s = ((if (r.reply) 24 else 36) * d).toInt(); width = s; height = s }
         h.avatar.loadAvatar(c.uploaderAvatars.pick(64))
         val time = Fmt.age(c.uploadDate, c.textualUploadDate)
-        h.author.text = listOf(c.uploaderName.orEmpty(), time, if (c.isEdited) "(แก้ไขแล้ว)" else "").filter { it.isNotBlank() }.joinToString(" · ")
+        val name = c.uploaderName.orEmpty()
+        h.author.text = if (shorts) {
+            val handle = if (name.startsWith("@")) name else if (name.isBlank()) "" else "@$name"
+            listOf(handle, time).filter { it.isNotBlank() }.joinToString(" • ")
+        } else {
+            listOf(name, time, if (c.isEdited) "(แก้ไขแล้ว)" else "").filter { it.isNotBlank() }.joinToString(" · ")
+        }
+        h.more?.setOnClickListener { anchor ->
+            PopupMenu(anchor.context, anchor).apply {
+                menu.add("คัดลอกข้อความ")
+                setOnMenuItemClickListener {
+                    anchor.context.copyCommentText(commentPlain(c))
+                    true
+                }
+                show()
+            }
+        }
+        // NewPipeExtractor 0.27.1 maps comment thumbnails to the author avatar only.
+        h.image?.visibility = View.GONE
         h.pinned.visibility = if (c.isPinned) View.VISIBLE else View.GONE
         h.text.text = commentText(c)
         h.text.movementMethod = LinkMovementMethod.getInstance()
@@ -154,5 +183,13 @@ private class CommentAdapter(private val scope: kotlinx.coroutines.CoroutineScop
         val text: TextView = v.findViewById(R.id.cText)
         val likes: TextView = v.findViewById(R.id.cLikes)
         val replies: TextView = v.findViewById(R.id.cReplies)
+        val more: ImageButton? = v.findViewById(R.id.cMore)
+        val image: ImageView? = v.findViewById(R.id.cImage)
     }
+}
+
+fun Context.copyCommentText(text: String) {
+    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    cm.setPrimaryClip(ClipData.newPlainText("comment", text))
+    Toast.makeText(this, "คัดลอกข้อความแล้ว", Toast.LENGTH_SHORT).show()
 }

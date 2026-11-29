@@ -1,44 +1,89 @@
 package com.bear.ytclassic
 
+import android.content.Intent
+import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.ImageButton
 import android.widget.TextView
+import android.widget.Toast
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
-import com.google.android.exoplayer2.Player
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.extractor.comments.CommentsInfo
 
 /** Wires the vertical Shorts pager, shared player, load-more, and empty/error chrome. */
 class ShortsController(
     private val root: View,
     private val scope: CoroutineScope,
-) {
+) : ShortsPageHost {
     private val pager: ViewPager2 = root.findViewById(R.id.shortsPager)
     private val progress: View = root.findViewById(R.id.progress)
     private val errorBox: View = root.findViewById(R.id.errorBox)
     private val errorText: TextView = root.findViewById(R.id.errorText)
     private val emptyBox: View = root.findViewById(R.id.emptyBox)
     private val emptyText: TextView = root.findViewById(R.id.emptyText)
-    private val adapter = ShortsPagerAdapter { loadMore() }
+    private val topBar: View = root.findViewById(R.id.shortsTopBar)
+    private val muteBtn: ImageButton = root.findViewById(R.id.shortsMute)
+    private val adapter = ShortsPagerAdapter(this)
     private var feed: Pager? = null
     private var moreJob: Job? = null
     private var tick: Job? = null
+    private var uiJob: Job? = null
     private var window: android.view.Window? = null
+    private var lightBarsWas: Boolean? = null
+    private var chromeHiddenFlag = false
+    private var commentsOpenFlag = false
+    private var leftIdle = false
+    private val commentsCache = HashMap<String, CommentsInfo>()
 
     init {
         pager.orientation = ViewPager2.ORIENTATION_VERTICAL
         pager.offscreenPageLimit = 1
         pager.adapter = adapter
         pager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
+            override fun onPageScrollStateChanged(state: Int) {
+                if (state != ViewPager2.SCROLL_STATE_IDLE) leftIdle = true
+            }
             override fun onPageSelected(position: Int) {
                 adapter.markCurrent(position)
                 bindCurrent()
+                if (ShortsLogic.shouldLoadMore(position, adapter.items.size, feed?.hasMore == true)) loadMore()
             }
         })
         root.findViewById<View>(R.id.btnRetry).setOnClickListener { retry() }
         emptyText.text = ShortsLogic.EMPTY_MESSAGE
+        val topPad = topBar.paddingTop
+        val leftPad = topBar.paddingLeft
+        val rightPad = topBar.paddingRight
+        val bottomPad = topBar.paddingBottom
+        ViewCompat.setOnApplyWindowInsetsListener(topBar) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            v.setPadding(leftPad + bars.left, topPad + bars.top, rightPad + bars.right, bottomPad)
+            insets
+        }
+        ViewCompat.requestApplyInsets(topBar)
+        muteBtn.setOnClickListener {
+            val muted = ShortsPlayback.toggleMute()
+            syncMute()
+            Toast.makeText(root.context, if (muted) "ปิดเสียงแล้ว" else "เปิดเสียงแล้ว", Toast.LENGTH_SHORT).show()
+        }
+        root.findViewById<View>(R.id.shortsSearch).setOnClickListener {
+            root.context.startActivity(Intent(root.context, SearchActivity::class.java))
+        }
+        root.findViewById<View>(R.id.shortsMore).setOnClickListener { openMenu() }
+        syncMute()
     }
 
     fun attachWindow(w: android.view.Window) { window = w }
@@ -72,19 +117,149 @@ class ShortsController(
         bindCurrent()
         startTick()
         applyKeepOn()
+        applyStatusBars(light = false)
+        syncMute()
     }
 
     fun onPause() {
         tick?.cancel()
+        ShortsComments.dismiss()
         ShortsPlayback.onHostPaused()
         window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        applyStatusBars(light = true)
     }
 
     fun release() {
         tick?.cancel()
         uiJob?.cancel()
         moreJob?.cancel()
+        ShortsComments.dismiss()
         currentHolder()?.playerView?.let { ShortsPlayback.unbind(it) }
+    }
+
+    override fun pagerLeftIdle(): Boolean = leftIdle
+    override fun notePointerDown() { leftIdle = pager.scrollState != ViewPager2.SCROLL_STATE_IDLE }
+    override fun isCurrentPage(position: Int): Boolean = position == pager.currentItem
+    override fun chromeHidden(): Boolean = chromeHiddenFlag
+    override fun commentsOpen(): Boolean = commentsOpenFlag
+    override fun restoreChrome() {
+        chromeHiddenFlag = false
+        if (!commentsOpenFlag) topBar.visibility = View.VISIBLE
+        adapter.syncChrome()
+    }
+
+    override fun onLike(item: VideoItem) {
+        Likes.toggle(item, Likes.LIKE)
+        adapter.refresh(item)
+    }
+
+    override fun onComment(item: VideoItem) {
+        val topPx = shrinkForComments()
+        val cached = commentsCache[item.url]
+        if (cached != null) {
+            ShortsComments.show(root.context, cached, topPx) { unshrink() }
+            return
+        }
+        scope.launch {
+            val info = withContext(Dispatchers.IO) {
+                runCatching { CommentsInfo.getInfo(ServiceList.YouTube, item.url) }.getOrNull()
+            }
+            if (info == null) {
+                unshrink()
+                Toast.makeText(root.context, "โหลดความคิดเห็นไม่สำเร็จ", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            commentsCache[item.url] = info
+            adapter.setCommentCount(item.url, info.commentsCount.toLong())
+            if (!commentsOpenFlag) return@launch
+            ShortsComments.show(root.context, info, topPx) { unshrink() }
+        }
+    }
+
+    override fun onSave(item: VideoItem) {
+        root.context.saveToPlaylist(item)
+        adapter.refresh(item)
+    }
+
+    override fun onShare(item: VideoItem) {
+        root.context.shareUrl(ShortsLogic.shareUrl(item.url))
+    }
+
+    override fun onFollow(item: VideoItem) {
+        val url = item.channelUrl
+        if (url.isNullOrBlank()) return
+        scope.launch(Dispatchers.IO) {
+            if (Subs.isSubscribed(url)) Subs.remove(url)
+            else Subs.add(Channel(url, item.channel, item.avatar))
+            withContext(Dispatchers.Main) { adapter.refresh(item) }
+        }
+    }
+
+    private fun openMenu() {
+        val item = adapter.items.getOrNull(pager.currentItem) ?: return
+        ShortsMenu.show(root.context, item, object : ShortsMenu.Actions {
+            override fun hideUi() {
+                chromeHiddenFlag = true
+                topBar.visibility = View.GONE
+                adapter.syncChrome()
+            }
+            override fun hideVideo() {
+                val item = adapter.items.getOrNull(pager.currentItem) ?: return
+                scope.launch(Dispatchers.IO) { HiddenRecs.hideVideo(item.url, Recommender.channelKey(item)) }
+                adapter.removeWhere { it.url == item.url }
+                afterHide()
+            }
+            override fun hideChannel() {
+                val item = adapter.items.getOrNull(pager.currentItem) ?: return
+                val key = Recommender.channelKey(item)
+                scope.launch(Dispatchers.IO) { HiddenRecs.hideChannel(key) }
+                adapter.removeWhere { Recommender.channelKey(it) == key }
+                afterHide()
+            }
+            override fun qualityChanged() {}
+            override fun captionsChanged() {}
+        })
+    }
+
+    private fun afterHide() {
+        if (adapter.items.isEmpty()) {
+            if (feed?.hasMore == true) loadMore()
+            else showChrome(loading = false, error = null, empty = true)
+            return
+        }
+        pager.post {
+            adapter.markCurrent(pager.currentItem)
+            bindCurrent()
+        }
+    }
+
+    private fun shrinkForComments(): Int {
+        commentsOpenFlag = true
+        topBar.visibility = View.GONE
+        adapter.syncChrome()
+        val dm = root.resources.displayMetrics
+        val width = (dm.widthPixels * 0.38f).toInt().coerceAtLeast((120 * dm.density).toInt())
+        val height = (width * 16f / 9f).toInt()
+        val top = topBar.paddingTop + (8 * dm.density).toInt()
+        val lp = pager.layoutParams as FrameLayout.LayoutParams
+        lp.width = width
+        lp.height = height
+        lp.gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP
+        lp.topMargin = top
+        pager.layoutParams = lp
+        return top + height + (8 * dm.density).toInt()
+    }
+
+    private fun unshrink() {
+        commentsOpenFlag = false
+        val lp = pager.layoutParams as FrameLayout.LayoutParams
+        lp.width = ViewGroup.LayoutParams.MATCH_PARENT
+        lp.height = ViewGroup.LayoutParams.MATCH_PARENT
+        lp.gravity = Gravity.NO_GRAVITY
+        lp.topMargin = 0
+        pager.layoutParams = lp
+        if (!chromeHiddenFlag) topBar.visibility = View.VISIBLE
+        adapter.syncChrome()
     }
 
     private fun retry() {
@@ -98,12 +273,23 @@ class ShortsController(
         val holder = currentHolder() ?: return
         val nextItem = adapter.items.getOrNull(index + 1)
         ShortsPlayback.bind(holder.playerView, item, nextItem)
-        holder.refreshLike()
+        adapter.refresh(item)
+        prefetchComments(item)
         startTick()
         startUi()
+        syncMute()
     }
 
-    private var uiJob: Job? = null
+    private fun prefetchComments(item: VideoItem) {
+        if (commentsCache.containsKey(item.url)) return
+        scope.launch {
+            val info = withContext(Dispatchers.IO) {
+                runCatching { CommentsInfo.getInfo(ServiceList.YouTube, item.url) }.getOrNull()
+            } ?: return@launch
+            commentsCache[item.url] = info
+            adapter.setCommentCount(item.url, info.commentsCount.toLong())
+        }
+    }
 
     private fun startUi() {
         uiJob?.cancel()
@@ -111,8 +297,8 @@ class ShortsController(
         uiJob = scope.launch {
             ShortsPlayback.ui.collect { ui ->
                 if (ui.url != null && url != null && ui.url != url) return@collect
-                val h = currentHolder() ?: return@collect
-                h.onCurrent(ui.playing, ui.loading, ui.error)
+                adapter.syncPlayIcon()
+                adapter.refresh(adapter.items.getOrNull(pager.currentItem) ?: return@collect)
                 applyKeepOn()
             }
         }
@@ -124,6 +310,7 @@ class ShortsController(
         moreJob = scope.launch {
             val more = runCatching { p.next() }.getOrDefault(emptyList())
             if (more.isNotEmpty()) adapter.append(more)
+            else if (adapter.items.isEmpty()) showChrome(loading = false, error = null, empty = true)
         }
     }
 
@@ -132,13 +319,7 @@ class ShortsController(
         tick = scope.launch {
             while (true) {
                 val p = ShortsPlayback.currentPlayer()
-                val h = currentHolder()
-                if (p != null && h != null && ProgressTick.shouldTick(p.isPlaying, p.playbackState)) {
-                    val dur = p.duration
-                    val pos = p.currentPosition
-                    h.progress.max = 1000
-                    h.progress.progress = if (dur > 0) ((pos * 1000L) / dur).toInt().coerceIn(0, 1000) else 0
-                }
+                if (p != null && ProgressTick.shouldTick(p.isPlaying, p.playbackState)) adapter.tickProgress()
                 kotlinx.coroutines.delay(ProgressTick.INTERVAL_MS)
             }
         }
@@ -152,6 +333,20 @@ class ShortsController(
         else w.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
+    private fun applyStatusBars(light: Boolean) {
+        val w = window ?: return
+        if (lightBarsWas == null) {
+            lightBarsWas = WindowInsetsControllerCompat(w, w.decorView).isAppearanceLightStatusBars
+        }
+        WindowCompat.getInsetsController(w, w.decorView).isAppearanceLightStatusBars =
+            if (light) (lightBarsWas ?: true) else false
+    }
+
+    private fun syncMute() {
+        muteBtn.setImageResource(if (ShortsPlayback.muted) R.drawable.ic_volume_off else R.drawable.ic_volume_up)
+        muteBtn.contentDescription = if (ShortsPlayback.muted) "เปิดเสียง" else "ปิดเสียง"
+    }
+
     private fun currentHolder(): ShortsPagerAdapter.Holder? {
         val rv = pager.getChildAt(0) as? RecyclerView ?: return null
         return rv.findViewHolderForAdapterPosition(pager.currentItem) as? ShortsPagerAdapter.Holder
@@ -163,5 +358,6 @@ class ShortsController(
         errorText.text = error ?: ShortsLogic.ERROR_MESSAGE
         emptyBox.visibility = if (empty) View.VISIBLE else View.GONE
         pager.visibility = if (!loading && error == null && !empty) View.VISIBLE else View.GONE
+        topBar.visibility = if (!loading && error == null && !empty && !chromeHiddenFlag) View.VISIBLE else View.GONE
     }
 }
