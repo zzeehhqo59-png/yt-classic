@@ -3,6 +3,7 @@ package com.bear.ytclassic
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -322,7 +323,8 @@ class WatchControls(private val a: AppCompatActivity, private val root: View, pr
     }
 
 
-    /** Double-tap left/right = seek 10 s, single tap = controls (swipe down is handled by [DragFrame]). */
+    /** Double-tap left/right = seek 10 s, single tap = controls, swipe up/down may toggle fullscreen. Portrait swipe-down minimize is [DragFrame]. */
+    private var swipeFullscreen: SwipeFullscreen.Tracker? = null
     fun setupGestures() {
         val detector = GestureDetector(a, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDown(e: MotionEvent) = true
@@ -336,7 +338,16 @@ class WatchControls(private val a: AppCompatActivity, private val root: View, pr
         })
         // no long-press: a slow tap must still toggle the controls
         detector.setIsLongpressEnabled(false)
-        playerView.setOnTouchListener { _, ev -> detector.onTouchEvent(ev); true }
+        swipeFullscreen = SwipeFullscreen.Tracker(
+            ViewConfiguration.get(a),
+            landscape = { host.isLandscape() },
+            enabled = { Prefs.swipeFullscreen && !host.inPip },
+        ) { host.toggleFullscreen() }
+        playerView.setOnTouchListener { _, ev ->
+            detector.onTouchEvent(ev)
+            swipeFullscreen?.onTouch(ev)
+            true
+        }
     }
 
     private fun seekBy(e: MotionEvent) {
@@ -391,6 +402,7 @@ class WatchControls(private val a: AppCompatActivity, private val root: View, pr
     fun detach() {
         tickJob?.cancel(); tickJob = null
         playerView.removeCallbacks(hideSeek)
+        swipeFullscreen?.cancel()
         if (::seekOverlay.isInitialized) seekOverlay.cancel()
         seeking = false
         seekAccum = 0

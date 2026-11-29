@@ -214,6 +214,8 @@ object Prefs {
     var autoplay: Boolean
         get() = p.getBoolean("autoplay", true)
         set(v) { p.edit().putBoolean("autoplay", v).apply() }
+    /** Portrait swipe up / landscape swipe down on the video toggles fullscreen. */
+    var swipeFullscreen: Boolean get() = b("swipe_fullscreen", true); set(v) = setB("swipe_fullscreen", v)
     private fun b(k: String, def: Boolean) = p.getBoolean(k, def)
     private fun setB(k: String, v: Boolean) = p.edit().putBoolean(k, v).apply()
     /** Don't add newly watched videos to the watch history. */
