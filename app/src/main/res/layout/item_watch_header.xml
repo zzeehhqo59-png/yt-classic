@@ -43,6 +43,7 @@
           android:scaleType="fitCenter" android:src="@drawable/ic_more_horiz" app:tint="@color/text1" android:contentDescription="@string/more"/>
     </LinearLayout>
   </LinearLayout>
+  <include android:id="@+id/headerChips" layout="@layout/view_watch_chips"/>
   <LinearLayout android:id="@+id/commentsRow" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
       android:layout_marginStart="12dp" android:layout_marginEnd="12dp" android:layout_marginTop="4dp" android:layout_marginBottom="12dp" android:padding="12dp" android:background="@drawable/bg_card_round">
     <TextView android:id="@+id/commentsTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/text1" android:textSize="14sp" android:textStyle="bold"/>

@@ -1,0 +1,40 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="horizontal" android:gravity="center_vertical"
+    android:background="?attr/selectableItemBackground" android:minHeight="64dp"
+    android:paddingStart="4dp" android:paddingEnd="0dp" android:paddingTop="6dp" android:paddingBottom="6dp">
+  <ImageView android:id="@+id/drag" android:layout_width="36dp" android:layout_height="48dp"
+      android:padding="8dp" android:src="@drawable/ic_drag" app:tint="@color/text2"
+      android:contentDescription="ลากเพื่อเรียงใหม่"/>
+  <FrameLayout android:layout_width="88dp" android:layout_height="50dp">
+    <ImageView android:id="@+id/thumb" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:scaleType="centerCrop" android:background="@color/placeholder" android:importantForAccessibility="no"/>
+    <TextView android:id="@+id/duration" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end" android:layout_margin="3dp"
+        android:background="@drawable/bg_duration" android:paddingStart="3dp" android:paddingEnd="3dp"
+        android:textColor="#FFFFFF" android:textSize="10sp" android:textStyle="bold"/>
+  </FrameLayout>
+  <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+      android:orientation="vertical" android:layout_marginStart="10dp">
+    <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:maxLines="2" android:ellipsize="end" android:textColor="@color/text1" android:textSize="14sp"/>
+    <TextView android:id="@+id/channel" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="2dp" android:maxLines="1" android:ellipsize="end" android:textColor="@color/text2" android:textSize="12sp"/>
+    <LinearLayout android:id="@+id/rateRow" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:visibility="gone" android:layout_marginTop="2dp">
+      <ImageButton android:id="@+id/btnLike" android:layout_width="36dp" android:layout_height="36dp"
+          android:background="?attr/selectableItemBackgroundBorderless" android:padding="6dp"
+          android:src="@drawable/ic_thumb_up" app:tint="@color/text1" android:contentDescription="ถูกใจ"/>
+      <ImageButton android:id="@+id/btnDislike" android:layout_width="36dp" android:layout_height="36dp"
+          android:background="?attr/selectableItemBackgroundBorderless" android:padding="6dp"
+          android:src="@drawable/ic_thumb_down" app:tint="@color/text1" android:contentDescription="ไม่ชอบ"/>
+    </LinearLayout>
+  </LinearLayout>
+  <ImageButton android:id="@+id/btnAdd" android:layout_width="40dp" android:layout_height="40dp"
+      android:background="?attr/selectableItemBackgroundBorderless" android:padding="8dp"
+      android:src="@drawable/ic_add" app:tint="@color/text1" android:contentDescription="เพิ่มลงในคิว"
+      android:visibility="gone"/>
+  <ImageButton android:id="@+id/more" android:layout_width="40dp" android:layout_height="40dp"
+      android:background="?attr/selectableItemBackgroundBorderless" android:padding="8dp"
+      android:src="@drawable/ic_more_vert" app:tint="@color/text1" android:contentDescription="เพิ่มเติม"/>
+</LinearLayout>

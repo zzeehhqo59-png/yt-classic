@@ -103,4 +103,14 @@
     <ImageButton android:id="@+id/btnMinimize" android:layout_width="48dp" android:layout_height="48dp" android:layout_gravity="top|start"
         android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_expand_more" app:tint="#FFFFFF" android:contentDescription="ย่อ" android:visibility="gone"/>
   </com.bear.ytclassic.DragFrame>
+
+  <include android:id="@+id/stickyChips" layout="@layout/view_watch_chips"
+      android:layout_width="match_parent" android:layout_height="wrap_content"
+      android:visibility="gone"/>
+  <include layout="@layout/sheet_queue"/>
+  <ImageButton android:id="@+id/btnQueueFab" android:layout_width="56dp" android:layout_height="56dp"
+      android:layout_gravity="bottom|end" android:layout_marginEnd="16dp" android:layout_marginBottom="16dp"
+      android:background="@drawable/bg_queue_fab" android:elevation="6dp"
+      android:src="@drawable/ic_queue" app:tint="@color/text1" android:contentDescription="คิว" android:visibility="gone"
+      android:scaleType="center" android:padding="14dp"/>
 </FrameLayout>

@@ -45,7 +45,8 @@ class LogicTest {
         PlayQueue.onOpen(list[3].url)
         assertNull(PlayQueue.peekNext())
         PlayQueue.onOpen("https://www.youtube.com/watch?v=other")
-        assertEquals(false, PlayQueue.active)
+        assertEquals("d", PlayQueue.current?.title)
+        assertEquals(true, PlayQueue.active)
     }
 
     @Test fun channelHandle() {

@@ -22,6 +22,7 @@ class WatchMinimize(
     private val isLandscape: () -> Boolean,
     private val inPip: () -> Boolean,
     private val onFinished: () -> Unit,
+    private val onProgress: (Float) -> Unit = {},
 ) {
     companion object {
         private const val MINI_THUMB_DP = 100f
@@ -84,6 +85,7 @@ class WatchMinimize(
      * The black background and the details fade with the drag.
      */
     fun setProgress(p: Float) {
+        onProgress(p.coerceIn(0f, 1f))
         progress = p.coerceIn(0f, 1f)
         val w = playerBox.width.toFloat().coerceAtLeast(1f)
         val sc = 1f - progress * (1f - dp(MINI_THUMB_DP) / w)

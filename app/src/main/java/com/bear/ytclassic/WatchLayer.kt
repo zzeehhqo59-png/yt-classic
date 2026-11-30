@@ -105,6 +105,7 @@ class WatchLayer private constructor(private val a: AppCompatActivity, private v
     private lateinit var ctl: WatchControls
     private lateinit var shrink: WatchMinimize
     private val related = VideoAdapter(true) { open(it, null, -1f) }
+    private lateinit var queueUi: WatchQueueUi
     private var boundInfo: StreamInfo? = null
     private var inPip = false
     private var internalNav = false
@@ -133,6 +134,7 @@ class WatchLayer private constructor(private val a: AppCompatActivity, private v
         list.layoutManager = LinearLayoutManager(a)
         list.adapter = ConcatAdapter(header, related)
         root.findViewById<View>(R.id.btnPlayerRetry).setOnClickListener { Playback.retry() }
+        queueUi = WatchQueueUi(a, root, list, playerBox, related).also { it.setup() }
         shrink = WatchMinimize(
             root, rootBg, playerBox, list, a.resources.displayMetrics.density,
             hideControls = { ctl.show(false, animate = false) },
@@ -140,6 +142,7 @@ class WatchLayer private constructor(private val a: AppCompatActivity, private v
             isLandscape = { isLandscape() },
             inPip = { inPip },
             onFinished = { hide(animate = false) },
+            onProgress = { queueUi.setCollapse(it) },
         )
         shrink.setup()
         btnMinimize.setOnClickListener { shrink.minimize() }
@@ -179,11 +182,11 @@ class WatchLayer private constructor(private val a: AppCompatActivity, private v
             WatchViewModel.OpenKind.NewFile, WatchViewModel.OpenKind.NewStream -> {
                 boundInfo = null; comments.reset()
                 header.reset(); header.bindItem(v); header.setComments(null, null, null)
-                related.set(emptyList())
+                queueUi.setRelated(emptyList())
             }
             WatchViewModel.OpenKind.Reuse -> {
                 if (boundInfo == null) Playback.state.value.let { st ->
-                    if (st.info != null) { boundInfo = st.info; header.bindInfo(st.info); related.set(st.info.relatedItems.videosOnly()) }
+                    if (st.info != null) { boundInfo = st.info; header.bindInfo(st.info); queueUi.setRelated(st.info.relatedItems.videosOnly()); queueUi.refreshForYou() }
                     else header.bindItem(st.item ?: v)
                 }
             }
@@ -218,6 +221,7 @@ class WatchLayer private constructor(private val a: AppCompatActivity, private v
         shrink.setProgress(0f)
         expanded = false
         backCb.isEnabled = false
+        if (::queueUi.isInitialized) queueUi.hide()
         root.visibility = View.GONE
         if (::ctl.isInitialized) ctl.detach()
         playerView.player = null
@@ -228,10 +232,13 @@ class WatchLayer private constructor(private val a: AppCompatActivity, private v
 
     fun onBack(): Boolean {
         if (!isExpanded()) return false
+        if (queueUi.isSheetOpen()) { queueUi.hideSheet(); return true }
         if (isLandscape()) { runCatching { a.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }; return true }
         shrink.minimize()
         return true
     }
+
+    fun showQueueSheet(): Boolean = queueUi.showQueueSheet()
 
     private fun render(st: Playback.State) {
         if (!isExpanded() && !inPip) return
@@ -241,8 +248,8 @@ class WatchLayer private constructor(private val a: AppCompatActivity, private v
             boundInfo = st.info
             if (st.info != null) {
                 header.bindInfo(st.info)
-                related.set(st.info.relatedItems.videosOnly())
-                related.refreshProgress()
+                queueUi.setRelated(st.info.relatedItems.videosOnly())
+                queueUi.refreshForYou()
             } else header.bindItem(it)
         }
         updateSpinner()
@@ -319,6 +326,7 @@ class WatchLayer private constructor(private val a: AppCompatActivity, private v
         playerBox.layoutParams = lp
         list.visibility = if (land || inPip) View.GONE else View.VISIBLE
         (list.layoutParams as FrameLayout.LayoutParams).let { it.topMargin = ph; list.layoutParams = it }
+        if (::queueUi.isInitialized) queueUi.layout(ph, land, inPip)
         ctl.layout(land)
         val bars = WindowCompat.getInsetsController(a.window, a.window.decorView)
         if (land && isExpanded()) {

@@ -29,12 +29,8 @@ fun View.showVideoMenu(v: VideoItem, extra: List<Pair<String, () -> Unit>> = emp
     fun add(title: String, a: () -> Unit) { m.menu.add(0, actions.size, actions.size, title); actions.add(a) }
     if (v.kind == 0) {
         if (PlayQueue.isPlayable(v)) {
-            add("เล่นเป็นเพลงถัดไป") {
-                PlayQueue.playNext(v); Toast.makeText(c, "จะเล่นเป็นเพลงถัดไป", Toast.LENGTH_SHORT).show()
-            }
-            add("เพิ่มลงในคิว") {
-                PlayQueue.add(v); Toast.makeText(c, "เพิ่มลงในคิวแล้ว", Toast.LENGTH_SHORT).show()
-            }
+            add("เล่นถัดไป") { c.queuePlayNext(v) }
+            add("เพิ่มลงในคิว") { c.queueAdd(v) }
         }
         val inWl = Playlists.contains(Playlists.WATCH_LATER, v.url)
         if (!inWl) add("บันทึกลงในดูภายหลัง") {

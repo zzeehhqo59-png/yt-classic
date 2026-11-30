@@ -74,7 +74,8 @@ class SeriesActivity : YtActivity() {
             val st = vm.ui.value
             if (st.episodes.isEmpty()) return@launch
             val start = episodeIndex ?: SeriesEpisodes.startIndex(st.episodes, st.resume)
-            val first = PlayQueue.start(SeriesEpisodes.queueFrom(st.episodes, start), 0)
+            val name = st.title.ifBlank { intent.getStringExtra("title").orEmpty() }.ifBlank { null }
+            val first = PlayQueue.start(SeriesEpisodes.queueFrom(st.episodes, start), 0, name)
             if (first == null) Toast.makeText(this@SeriesActivity, "ไม่มีตอนที่เล่นได้", Toast.LENGTH_SHORT).show()
             else openVideo(first)
         }

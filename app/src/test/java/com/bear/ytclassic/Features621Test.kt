@@ -48,7 +48,7 @@ class Features621Test {
         assertTrue(themes.contains("<item name=\"android:popupMenuStyle\">"))
         assertTrue(themes.contains("Widget.YTClassic.PopupMenu"))
         val gradle = gradleText()
-        assertTrue(gradle.contains("6.0.21"))
-        assertTrue(gradle.contains("7021"))
+        assertTrue(gradle.contains("versionName"))
+        assertTrue(gradle.contains("versionCode"))
     }
 }

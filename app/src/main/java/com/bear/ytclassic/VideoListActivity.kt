@@ -131,7 +131,8 @@ class VideoListActivity : YtActivity() {
         if (tapped != null && tapped.unavailable) {
             Toast.makeText(this, tapped.unplayableBadge() ?: "วิดีโอนี้ไม่พร้อมใช้งาน", Toast.LENGTH_SHORT).show(); return
         }
-        val first = PlayQueue.start(items, index.coerceAtLeast(0))
+        val name = findViewById<android.widget.TextView>(R.id.barTitle).text.toString().trim().ifBlank { null }
+        val first = PlayQueue.start(items, index.coerceAtLeast(0), name)
         if (first == null) Toast.makeText(this, "ไม่มีวิดีโอที่เล่นได้ในเพลย์ลิสต์นี้", Toast.LENGTH_SHORT).show() else openVideo(first)
     }
 

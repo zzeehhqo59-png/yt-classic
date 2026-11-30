@@ -144,7 +144,7 @@ object Playback {
     /** Videos watched before the current one in this session (for ⏮). */
     private val back = ArrayList<VideoItem>()
     private var goingBack = false
-    fun hasPrev() = back.isNotEmpty()
+    fun hasPrev() = back.isNotEmpty() || PlayQueue.peekPrev() != null
     fun relatedItem(): VideoItem? =
         _state.value.info?.relatedItems?.videosOnly()?.firstOrNull { it.unplayableBadge() == null && !it.live && !it.upcoming }
 
@@ -157,6 +157,8 @@ object Playback {
     fun prev() {
         cancelAutoplay()
         if (PlaybackNav.shouldRestart(player.currentPosition, back.isNotEmpty())) { player.seekTo(0); return }
+        PlayQueue.peekPrev()?.let { open(it); return }
+        if (back.isEmpty()) return
         goingBack = true
         try { open(back.removeAt(back.size - 1)) } finally { goingBack = false }
     }
@@ -241,7 +243,7 @@ object Playback {
     /** Start playing [item]; does nothing if it is already the current video. */
     fun open(item: VideoItem) {
         cancelAutoplay()
-        PlayQueue.onOpen(item.url)
+        PlayQueue.onOpen(item.url, item)
         if (_state.value.item?.url == item.url && _state.value.error == null) return
         _state.value.item?.let { if (it.url != item.url && !goingBack) { back.add(it); if (back.size > 50) back.removeAt(0) } }
         savePosition()
@@ -333,6 +335,7 @@ object Playback {
 
     /** Play a downloaded file (คลังวิดีโอ > การดาวน์โหลด) with the same player, offline. */
     fun openFile(item: VideoItem, uri: android.net.Uri) {
+        PlayQueue.onOpen(item.url, item)
         savePosition()
         loadJob?.cancel()
         retries = 0

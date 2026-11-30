@@ -23,6 +23,9 @@ object Recommender {
     /** Drop cached recommendations (likes, ไม่สนใจ or ไม่แนะนำช่องนี้ changed). */
     fun invalidate() { cache = null }
 
+    /** Already-built home recommendations, or empty if home has not been loaded this session. */
+    fun cached(): List<VideoItem> = cache?.second.orEmpty()
+
     fun channelKey(url: String?, name: String) = url?.let { runCatching { Subs.normalize(it) }.getOrNull() } ?: "name:" + name.lowercase()
     fun channelKey(v: VideoItem) = channelKey(v.channelUrl, v.channel)
 

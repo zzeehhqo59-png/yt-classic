@@ -17,54 +17,61 @@ class FeaturesTest {
 
     // ---- play queue: add / play next ----
 
-    @Test fun addToQueueIsPeekedEvenWithoutPlaylist() {
+    @Test fun addWhenIdleStartsAsCurrent() {
         assertFalse(PlayQueue.active)
-        assertTrue(PlayQueue.add(v("q1")))
-        assertEquals("q1", PlayQueue.peekNext()?.title)
+        assertEquals(QueueAdd.Started, PlayQueue.add(v("q1"), playing = false))
+        assertEquals("q1", PlayQueue.current?.title)
+        assertNull(PlayQueue.peekNext())
         assertTrue(PlayQueue.active)
     }
 
     @Test fun playNextInsertsAheadOfAddToQueue() {
-        PlayQueue.add(v("later"))
-        PlayQueue.playNext(v("soon"))
+        PlayQueue.add(v("later"), playing = false)
+        assertEquals(QueueAdd.Inserted, PlayQueue.playNext(v("soon"), playing = true))
+        assertEquals(listOf("later", "soon"), PlayQueue.items().map { it.title })
         assertEquals("soon", PlayQueue.peekNext()?.title)
         PlayQueue.onOpen(v("soon").url)
-        assertEquals("later", PlayQueue.peekNext()?.title)
+        assertEquals("soon", PlayQueue.current?.title)
+        assertNull(PlayQueue.peekNext())
+        assertEquals("later", PlayQueue.peekPrev()?.title)
     }
 
-    @Test fun userQueueComesBeforePlaylistNext() {
+    @Test fun userAddAppendsAfterPlaylistItems() {
         val list = listOf(v("a"), v("b"), v("c"))
         PlayQueue.start(list, 0)
-        PlayQueue.add(v("extra"))
-        assertEquals("extra", PlayQueue.peekNext()?.title)
-        PlayQueue.onOpen(v("extra").url)
+        assertEquals(QueueAdd.Appended, PlayQueue.add(v("extra"), playing = true))
         assertEquals("b", PlayQueue.peekNext()?.title)
+        PlayQueue.onOpen(v("b").url)
+        assertEquals("c", PlayQueue.peekNext()?.title)
+        PlayQueue.onOpen(v("c").url)
+        assertEquals("extra", PlayQueue.peekNext()?.title)
     }
 
     @Test fun queueSkipsUnplayableUserItems() {
-        PlayQueue.add(v("bad", unavailable = true))
-        PlayQueue.add(v("good"))
-        assertEquals("good", PlayQueue.peekNext()?.title)
+        PlayQueue.add(v("good"), playing = false)
+        assertEquals(QueueAdd.Rejected, PlayQueue.add(v("bad", unavailable = true), playing = true))
+        assertEquals("good", PlayQueue.current?.title)
+        assertNull(PlayQueue.peekNext())
     }
 
-    @Test fun playNextMovesExistingQueuedItemToFront() {
-        PlayQueue.add(v("a"))
-        PlayQueue.add(v("b"))
-        PlayQueue.playNext(v("b"))
-        assertEquals(listOf("b", "a"), PlayQueue.extras().map { it.title })
+    @Test fun playNextOnAlreadyQueuedDoesNotMove() {
+        PlayQueue.add(v("a"), playing = false)
+        PlayQueue.add(v("b"), playing = true)
+        assertEquals(QueueAdd.Already, PlayQueue.playNext(v("b"), playing = true))
+        assertEquals(listOf("a", "b"), PlayQueue.items().map { it.title })
     }
 
-    @Test fun startPlaylistClearsUserQueue() {
-        PlayQueue.add(v("extra"))
+    @Test fun startPlaylistReplacesSession() {
+        PlayQueue.add(v("extra"), playing = false)
         PlayQueue.start(listOf(v("a"), v("b")), 0)
         assertEquals("b", PlayQueue.peekNext()?.title)
-        assertTrue(PlayQueue.extras().isEmpty())
+        assertEquals(listOf("a", "b"), PlayQueue.items().map { it.title })
     }
 
-    @Test fun openingUnrelatedVideoKeepsUserQueue() {
-        PlayQueue.add(v("q1"))
+    @Test fun openingUnknownUrlLeavesQueue() {
+        PlayQueue.add(v("q1"), playing = false)
         PlayQueue.onOpen("https://www.youtube.com/watch?v=other")
-        assertEquals("q1", PlayQueue.peekNext()?.title)
+        assertEquals("q1", PlayQueue.current?.title)
     }
 
     // ---- autoplay offer ----

@@ -37,7 +37,7 @@ class PlaybackService : Service() {
         wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "ytclassic").also { it.setReferenceCounted(false); it.acquire() }
         session = MediaSessionCompat(this, "ytclassic").apply { isActive = true }
         connector = MediaSessionConnector(session).apply {
-            setPlayer(Playback.player)
+            setPlayer(PlaybackButtons(Playback.player))
             setMediaMetadataProvider { p ->
                 val it = Playback.state.value.item
                 android.support.v4.media.MediaMetadataCompat.Builder()
@@ -86,11 +86,11 @@ class PlaybackService : Service() {
             })
             .build().apply {
                 setMediaSessionToken(session.sessionToken)
-                setUseNextAction(false); setUsePreviousAction(false)
+                setUseNextAction(true); setUsePreviousAction(true)
                 setUseFastForwardAction(true); setUseRewindAction(true)
                 setUseStopAction(false)
                 setPriority(androidx.core.app.NotificationCompat.PRIORITY_LOW)
-                setPlayer(Playback.player)
+                setPlayer(PlaybackButtons(Playback.player))
             }
     }
 
