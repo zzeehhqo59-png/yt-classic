@@ -139,13 +139,11 @@ class WatchControls(private val a: AppCompatActivity, private val root: View, pr
         root.findViewById<View>(R.id.btnSettings).setOnClickListener { settingsSheet() }
         btnFull.setOnClickListener { host.toggleFullscreen() }
         root.findViewById<View>(R.id.btnBack).setOnClickListener { host.toggleFullscreen() }
-        // landscape bottom row
-        root.findViewById<View>(R.id.landComments).setOnClickListener { host.openComments() }
+        // landscape bottom row (actions on the far right)
         root.findViewById<View>(R.id.landLike).setOnClickListener { host.rate(Likes.LIKE); scheduleHide() }
         root.findViewById<View>(R.id.landDislike).setOnClickListener { host.rate(Likes.DISLIKE); scheduleHide() }
         root.findViewById<View>(R.id.landShare).setOnClickListener { host.share() }
         root.findViewById<View>(R.id.landMore).setOnClickListener { host.moreSheet() }
-        root.findViewById<View>(R.id.landNext).setOnClickListener { Playback.next() }
         seek.listener = object : YtSeekBar.Listener {
             override fun onScrubStart(pos: Long) {
                 playerView.removeCallbacks(hideCtl)
@@ -193,7 +191,7 @@ class WatchControls(private val a: AppCompatActivity, private val root: View, pr
         chapters.layout(land)
         btnFull.setImageResource(if (land) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen)
         btnFull.contentDescription = if (land) "ออกจากโหมดเต็มหน้าจอ" else "เต็มหน้าจอ"
-        val rowH = dp(80f).toInt()
+        val rowH = root.findViewById<View>(R.id.landRow).layoutParams.height.coerceAtLeast(dp(56f).toInt())
         (seek.layoutParams as FrameLayout.LayoutParams).let { it.bottomMargin = if (land) rowH else 0; seek.layoutParams = it }
         val pad = if (land) dp(16f).toInt() else 0
         seek.setPadding(pad, 0, pad, 0)
@@ -275,13 +273,6 @@ class WatchControls(private val a: AppCompatActivity, private val root: View, pr
         btnCC.contentDescription = if (on) "ปิดคำบรรยาย" else "เปิดคำบรรยาย"
     }
 
-    private fun fontSheet() {
-        a.choiceSheet("ขนาดคำบรรยาย", Captions.sizeNames.toList(), Prefs.ccFontSize) { i ->
-            Prefs.ccFontSize = i
-            tracks.applyFont()
-        }
-    }
-
     /** ⚙: คุณภาพ / ความเร็วในการเล่น / คำบรรยาย / แทร็กเสียง / ตั้งเวลาปิด. */
     private fun settingsSheet() {
         playerView.removeCallbacks(hideCtl)
@@ -292,7 +283,6 @@ class WatchControls(private val a: AppCompatActivity, private val root: View, pr
             box.sheetRow(R.drawable.ic_tune, "คุณภาพ", q, end = chevron()) { dlg.dismiss(); pickQuality() }
             box.sheetRow(R.drawable.ic_speed, "ความเร็วในการเล่น", speedLabel(sp), end = chevron()) { dlg.dismiss(); speedSheet() }
             box.sheetRow(R.drawable.ic_cc, "คำบรรยาย", cc, end = chevron()) { dlg.dismiss(); tracks.captionsSheet() }
-            box.sheetRow(R.drawable.ic_cc, "ขนาดคำบรรยาย", Captions.sizeNames.getOrElse(Prefs.ccFontSize) { "ปกติ" }, end = chevron()) { dlg.dismiss(); fontSheet() }
             tracks.audioSummary()?.let { audio ->
                 box.sheetRow(R.drawable.ic_audio, "แทร็กเสียง", audio, end = chevron()) { dlg.dismiss(); tracks.audioSheet() }
             }
@@ -314,13 +304,8 @@ class WatchControls(private val a: AppCompatActivity, private val root: View, pr
     }
 
 
-    /** Landscape: first-comment card at the bottom left. */
-    fun updateLandComments(title: String?, preview: String?, avatar: String?) {
-        root.findViewById<View>(R.id.landComments).visibility = if (title == null) View.INVISIBLE else View.VISIBLE
-        root.findViewById<TextView>(R.id.landCommentsTitle).text = title
-        root.findViewById<TextView>(R.id.landCommentText).text = preview
-        root.findViewById<ImageView>(R.id.landCommentAvatar).apply { visibility = if (avatar == null) View.GONE else View.VISIBLE; loadAvatar(avatar) }
-    }
+    /** Kept so the watch header can still report comment changes; the landscape card was removed. */
+    fun updateLandComments(title: String?, preview: String?, avatar: String?) {}
 
 
     /** Double-tap left/right = seek 10 s, single tap = controls, swipe up/down may toggle fullscreen. Portrait swipe-down minimize is [DragFrame]. */
@@ -380,8 +365,6 @@ class WatchControls(private val a: AppCompatActivity, private val root: View, pr
         root.findViewById<TextView>(R.id.landChannel).text = it.channel
         val nxt = Playback.nextItem()
         btnNext.alpha = if (nxt != null) 1f else 0.4f
-        root.findViewById<View>(R.id.landNext).visibility = if (nxt != null) View.VISIBLE else View.INVISIBLE
-        nxt?.thumb?.let { u -> root.findViewById<ImageView>(R.id.landNextThumb).load(u) }
         updateRating()
         updatePlayButton(); updateTime()
     }
@@ -396,7 +379,7 @@ class WatchControls(private val a: AppCompatActivity, private val root: View, pr
     fun attach() {
         player.addListener(ctlListener)
         startTick()
-        updatePlayButton(); tracks.applyFont(); updateCC()
+        updatePlayButton(); tracks.applyStyle(); updateCC()
     }
 
     fun detach() {

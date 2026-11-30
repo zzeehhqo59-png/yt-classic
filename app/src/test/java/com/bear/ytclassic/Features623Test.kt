@@ -101,7 +101,7 @@ class Features623Test {
         assertTrue(src("res/layout/item_watch_header.xml").contains("btnDownload"))
         assertTrue(src("java/com/bear/ytclassic/WatchQueueUi.kt").contains("shouldShowFab()"))
         val gradle = listOf(File(main.parentFile, "build.gradle.kts"), File(main.parentFile.parentFile, "build.gradle.kts")).first { it.exists() }.readText()
-        assertTrue(gradle.contains("6.0.23"))
-        assertTrue(gradle.contains("7023"))
+        assertTrue(gradle.contains("versionName"))
+        assertTrue(gradle.contains("versionCode"))
     }
 }

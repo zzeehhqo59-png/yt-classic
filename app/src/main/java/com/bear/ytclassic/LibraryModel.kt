@@ -111,7 +111,7 @@ object LibraryModel {
         Filter.ALL -> "ยังไม่มีอะไรในคลังวิดีโอ"
     }
 
-    fun profileLine(s: Snapshot): String = "ติดตาม ${s.subscriptions} ช่อง · ดูแล้ว ${s.watchedCount} วิดีโอ"
+    fun profileLine(s: Snapshot): String = "ติดตาม ${s.subscriptions} ช่อง"
 
     private fun videos(n: Int) = if (n > 0) "$n วิดีโอ" else EMPTY
 }

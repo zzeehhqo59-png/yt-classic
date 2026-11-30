@@ -164,6 +164,24 @@ object History {
     }.toMap()
 
     fun watchedUrls(): Set<String> = Db.r.rawQuery("SELECT url FROM history", null).use { c -> buildSet { while (c.moveToNext()) add(c.getString(0)) } }
+
+    /** Recent short-form history entries, newest first. */
+    fun recentShorts(limit: Int = 80): List<VideoItem> =
+        recent(400).map { it.video }.filter { it.isShortClip() }.take(limit)
+
+    /** Shorts watched to (or nearly to) the end, newest first. */
+    fun finishedShorts(limit: Int = 40): List<VideoItem> =
+        Db.r.rawQuery(
+            "SELECT ${Db.VCOLS}, short_form, position_ms, length_ms FROM history WHERE length_ms > 0 AND position_ms > 0 ORDER BY watched_at DESC LIMIT 400",
+            null,
+        ).use { c ->
+            buildList {
+                while (c.moveToNext() && size < limit) {
+                    val v = Db.video(c)
+                    if (v.isShortClip() && WatchProgress.isFinished(c.getLong(10), c.getLong(11))) add(v)
+                }
+            }
+        }
     fun remove(url: String) { Db.w.delete("history", "url=?", arrayOf(url)); version++ }
     fun clear() { Db.w.delete("history", null, null); version++ }
     fun count(): Int = Db.r.rawQuery("SELECT COUNT(*) FROM history", null).use { it.moveToFirst(); it.getInt(0) }
@@ -240,6 +258,14 @@ object Prefs {
     var ccFontSize: Int
         get() = p.getInt("cc_size", Captions.SIZE_NORMAL)
         set(v) { p.edit().putInt("cc_size", v).apply() }
+    /** Caption background: 0 opaque, 1 semi-transparent, 2 transparent + black outline. */
+    var ccBg: Int
+        get() = p.getInt("cc_bg", Captions.BG_SEMI)
+        set(v) { p.edit().putInt("cc_bg", v).apply() }
+    /** Caption position: 0 bottom-center, 1 screen-center, 2 right side. */
+    var ccPos: Int
+        get() = p.getInt("cc_pos", Captions.POS_BOTTOM)
+        set(v) { p.edit().putInt("cc_pos", v).apply() }
     /** คลังวิดีโอ sort on the คุณ page (LibraryModel.Sort name). */
     var librarySort: String
         get() = p.getString("library_sort", "") ?: ""

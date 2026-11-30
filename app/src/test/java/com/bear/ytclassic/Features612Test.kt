@@ -46,7 +46,7 @@ class Features612Test {
     @Test fun settingsDefaultOnAndWiring() {
         val db = src("java/com/bear/ytclassic/Db.kt")
         assertTrue(db.contains("""b("swipe_fullscreen", true)"""))
-        val settings = src("java/com/bear/ytclassic/SettingsActivity.kt")
+        val settings = src("java/com/bear/ytclassic/SettingsActivity.kt") + src("java/com/bear/ytclassic/SettingsPages.kt")
         assertTrue(settings.contains("ปัดขึ้น/ลงเพื่อสลับเต็มจอ"))
         val ctl = src("java/com/bear/ytclassic/WatchControls.kt")
         assertTrue(ctl.contains("SwipeFullscreen"))

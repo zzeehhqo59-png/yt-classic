@@ -35,7 +35,7 @@ class Features609Test {
 
     @Test fun settingDefaultsOnAndLegacyPermissionIsCapped() {
         assertTrue(src("java/com/bear/ytclassic/Db.kt").contains("""b("save_to_device", true)"""))
-        assertTrue(src("java/com/bear/ytclassic/SettingsActivity.kt").contains("บันทึกลงเครื่อง"))
+        assertTrue((src("java/com/bear/ytclassic/SettingsActivity.kt") + src("java/com/bear/ytclassic/SettingsPages.kt")).contains("บันทึกลงเครื่อง"))
         val manifest = src("AndroidManifest.xml")
         assertTrue(manifest.contains("android.permission.WRITE_EXTERNAL_STORAGE"))
         assertTrue(Regex("""WRITE_EXTERNAL_STORAGE"[^>]*maxSdkVersion="28"""").containsMatchIn(manifest)

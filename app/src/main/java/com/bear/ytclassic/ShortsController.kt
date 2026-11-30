@@ -105,12 +105,29 @@ class ShortsController(
     fun load(items: List<VideoItem>, index: Int, pagerSrc: Pager?, fromSession: Boolean = false) {
         loadStarted = true
         showingSession = fromSession
-        feed = pagerSrc
         showChrome(loading = false, error = null, empty = items.isEmpty())
-        if (items.isEmpty()) return
+        if (items.isEmpty()) {
+            if (fromSession) attachDiscover(items)
+            else feed = pagerSrc
+            return
+        }
+        items.forEach { ShortsSeen.mark(it.url) }
         adapter.set(items, index)
         pager.setCurrentItem(index, false)
         pager.post { bindCurrent() }
+        if (fromSession) attachDiscover(items)
+        else feed = pagerSrc
+    }
+
+    /** After opened clips (search / channel / history), continue with the discover feed. */
+    private fun attachDiscover(opened: List<VideoItem>) {
+        feed = null
+        moreJob?.cancel()
+        scope.launch {
+            val p = runCatching { ShortsFeed.create(extraSeeds = opened) }.getOrNull() ?: return@launch
+            feed = p
+            if (ShortsLogic.shouldLoadMore(pager.currentItem, adapter.items.size, p.hasMore)) loadMore()
+        }
     }
 
     fun loadFeed() {

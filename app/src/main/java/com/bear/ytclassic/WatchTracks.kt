@@ -1,6 +1,5 @@
 package com.bear.ytclassic
 
-import android.util.TypedValue
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.exoplayer2.C
@@ -20,15 +19,15 @@ class WatchTracks(private val a: AppCompatActivity, private val playerView: Styl
         return f.label ?: f.language?.let { Captions.displayLanguage(it) } ?: "คำบรรยาย"
     }
 
-    fun applyFont() {
-        playerView.subtitleView?.setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, Captions.fontSp(Prefs.ccFontSize))
+    fun applyStyle() {
+        CaptionsApply.applyTo(playerView.subtitleView)
     }
 
     fun applyPrefs() {
         if (applying) return
         applying = true
         try {
-            applyFont()
+            applyStyle()
             val groups = textGroups()
             val tracks = groups.map { g ->
                 val f = g.getTrackFormat(0)

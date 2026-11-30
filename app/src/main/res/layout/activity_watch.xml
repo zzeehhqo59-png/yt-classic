@@ -47,27 +47,12 @@
         <ImageButton android:id="@+id/btnFull" android:layout_width="44dp" android:layout_height="44dp" android:background="?attr/selectableItemBackgroundBorderless"
             android:src="@drawable/ic_fullscreen" android:contentDescription="เต็มหน้าจอ"/>
       </LinearLayout>
-      <LinearLayout android:id="@+id/landRow" android:layout_width="match_parent" android:layout_height="80dp" android:layout_gravity="bottom" android:visibility="gone"
-          android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="16dp" android:paddingEnd="16dp" android:paddingBottom="10dp">
-        <LinearLayout android:id="@+id/landComments" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical"
-            android:background="@drawable/bg_land_card" android:padding="8dp">
-          <TextView android:id="@+id/landCommentsTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#FFFFFF" android:textSize="12sp" android:textStyle="bold" android:text="ความคิดเห็น"/>
-          <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="2dp">
-            <ImageView android:id="@+id/landCommentAvatar" android:layout_width="18dp" android:layout_height="18dp" android:background="@drawable/bg_avatar" android:importantForAccessibility="no"/>
-            <TextView android:id="@+id/landCommentText" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:textColor="#E6FFFFFF"
-                android:textSize="11sp" android:maxLines="2" android:ellipsize="end"/>
-          </LinearLayout>
-        </LinearLayout>
-        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center">
-          <ImageButton android:id="@+id/landLike" android:layout_width="44dp" android:layout_height="44dp" android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_thumb_up" app:tint="#FFFFFF" android:contentDescription="@string/like"/>
-          <ImageButton android:id="@+id/landDislike" android:layout_width="44dp" android:layout_height="44dp" android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_thumb_down" app:tint="#FFFFFF" android:contentDescription="@string/dislike"/>
-          <ImageButton android:id="@+id/landShare" android:layout_width="44dp" android:layout_height="44dp" android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_share" app:tint="#FFFFFF" android:contentDescription="@string/share"/>
-          <ImageButton android:id="@+id/landMore" android:layout_width="44dp" android:layout_height="44dp" android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_more_horiz" android:contentDescription="@string/more"/>
-        </LinearLayout>
-        <LinearLayout android:id="@+id/landNext" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="end|center_vertical">
-          <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="วิดีโอเพิ่มเติม" android:textColor="#FFFFFF" android:textSize="12sp" android:layout_marginEnd="8dp"/>
-          <ImageView android:id="@+id/landNextThumb" android:layout_width="96dp" android:layout_height="54dp" android:scaleType="centerCrop" android:background="#40FFFFFF" android:importantForAccessibility="no"/>
-        </LinearLayout>
+      <LinearLayout android:id="@+id/landRow" android:layout_width="match_parent" android:layout_height="56dp" android:layout_gravity="bottom" android:visibility="gone"
+          android:orientation="horizontal" android:gravity="end|center_vertical" android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingBottom="6dp">
+        <ImageButton android:id="@+id/landLike" android:layout_width="44dp" android:layout_height="44dp" android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_thumb_up" app:tint="#FFFFFF" android:contentDescription="@string/like"/>
+        <ImageButton android:id="@+id/landDislike" android:layout_width="44dp" android:layout_height="44dp" android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_thumb_down" app:tint="#FFFFFF" android:contentDescription="@string/dislike"/>
+        <ImageButton android:id="@+id/landShare" android:layout_width="44dp" android:layout_height="44dp" android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_share" app:tint="#FFFFFF" android:contentDescription="@string/share"/>
+        <ImageButton android:id="@+id/landMore" android:layout_width="44dp" android:layout_height="44dp" android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_more_horiz" android:contentDescription="@string/more"/>
       </LinearLayout>
     </FrameLayout>
 

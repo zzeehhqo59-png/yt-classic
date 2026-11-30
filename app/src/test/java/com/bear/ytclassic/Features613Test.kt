@@ -77,7 +77,7 @@ class Features613Test {
     @Test fun settingsDefaultOnAndWiring() {
         val db = src("java/com/bear/ytclassic/Db.kt")
         assertTrue(db.contains("b(\"show_shorts_tab\", true)"))
-        val settings = src("java/com/bear/ytclassic/SettingsActivity.kt")
+        val settings = src("java/com/bear/ytclassic/SettingsActivity.kt") + src("java/com/bear/ytclassic/SettingsPages.kt")
         assertTrue(settings.contains("แสดงแท็บ Shorts ที่แถบด้านล่าง"))
         val menu = src("res/menu/bottom_nav.xml")
         val home = menu.indexOf("nav_home")

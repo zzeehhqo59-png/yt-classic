@@ -108,7 +108,7 @@ class Features604Test {
         assertEquals("ยังว่าง", rows.first { it.kind == LibraryModel.Kind.LIKED }.meta)
         assertFalse(rows.any { it.kind == LibraryModel.Kind.DOWNLOADS && it.meta.isEmpty() })
         assertEquals("ยังไม่มีวิดีโอที่ดาวน์โหลด", LibraryModel.emptyText(LibraryModel.Filter.DOWNLOADED))
-        assertEquals("ติดตาม 3 ช่อง · ดูแล้ว 7 วิดีโอ", LibraryModel.profileLine(snapshot()))
+        assertEquals("ติดตาม 3 ช่อง", LibraryModel.profileLine(snapshot()))
     }
 
     @Test fun downloadChipsShowTheMatchingDownloads() {

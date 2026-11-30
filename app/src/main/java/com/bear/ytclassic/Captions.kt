@@ -1,17 +1,76 @@
 package com.bear.ytclassic
 
+/**
+ * Caption preference math. Android styling is applied through [CaptionsApply]
+ * using ExoPlayer 2.19.1 [com.google.android.exoplayer2.ui.CaptionStyleCompat]
+ * and [com.google.android.exoplayer2.ui.SubtitleView] (edge type ints match that API).
+ */
 object Captions {
     const val SIZE_SMALL = 0
     const val SIZE_NORMAL = 1
     const val SIZE_LARGE = 2
     val sizeNames = arrayOf("เล็ก", "ปกติ", "ใหญ่")
 
+    const val BG_OPAQUE = 0
+    const val BG_SEMI = 1
+    const val BG_TRANSPARENT = 2
+    val bgNames = arrayOf("ทึบ", "กึ่งโปร่งแสง", "โปร่งใส")
+
+    const val POS_BOTTOM = 0
+    const val POS_CENTER = 1
+    const val POS_RIGHT = 2
+    val posNames = arrayOf("ด้านล่างกลางจอ", "กลางจอ", "ด้านขวาของจอ")
+
+    /** Matches CaptionStyleCompat.EDGE_TYPE_NONE / EDGE_TYPE_OUTLINE. */
+    const val EDGE_NONE = 0
+    const val EDGE_OUTLINE = 1
+
+    /** Matches SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION. */
+    const val DEFAULT_BOTTOM_PAD = 0.08f
+
     data class Track(val language: String?, val label: String, val auto: Boolean)
+
+    data class StyleSpec(
+        val foreground: Int,
+        val background: Int,
+        val window: Int,
+        val edgeType: Int,
+        val edgeColor: Int,
+    )
 
     fun fontSp(size: Int): Float = when (size) {
         SIZE_SMALL -> 14f
         SIZE_LARGE -> 28f
         else -> 20f
+    }
+
+    fun styleSpec(bg: Int): StyleSpec {
+        val background = when (bg) {
+            BG_OPAQUE -> 0xFF000000.toInt()
+            BG_TRANSPARENT -> 0x00000000
+            else -> 0x99000000.toInt()
+        }
+        val outline = bg == BG_TRANSPARENT
+        return StyleSpec(
+            foreground = 0xFFFFFFFF.toInt(),
+            background = background,
+            window = 0x00000000,
+            edgeType = if (outline) EDGE_OUTLINE else EDGE_NONE,
+            edgeColor = if (outline) 0xFF000000.toInt() else 0x00000000,
+        )
+    }
+
+    fun bottomPad(pos: Int): Float = when (pos) {
+        POS_CENTER -> 0.45f
+        else -> DEFAULT_BOTTOM_PAD
+    }
+
+    /** Fraction of the view width to pad on the left so cues sit on the right. */
+    fun leftPadFraction(pos: Int): Float = if (pos == POS_RIGHT) 0.55f else 0f
+
+    fun bgSummary(bg: Int): String = when (bg) {
+        BG_TRANSPARENT -> "โปร่งใส · เส้นขอบดำ"
+        else -> bgNames.getOrElse(bg) { bgNames[BG_SEMI] }
     }
 
     fun langMatches(lang: String?, pref: String): Boolean {

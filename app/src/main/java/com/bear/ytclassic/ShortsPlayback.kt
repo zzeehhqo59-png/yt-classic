@@ -280,6 +280,7 @@ object ShortsPlayback {
         val prev = boundView?.get()
         if (prev != null && prev !== view) prev.player = null
         view.player = current
+        CaptionsApply.applyTo(view.subtitleView)
         boundView = WeakReference(view)
     }
 

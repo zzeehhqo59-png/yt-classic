@@ -35,7 +35,7 @@ class ShortsActivity : AppCompatActivity() {
             val root = findViewById<View>(R.id.shortsRoot)
             val c = ShortsController(root, lifecycleScope)
             c.attachWindow(window)
-            c.load(session.items, session.index, session.pager)
+            c.load(session.items, session.index, session.pager, fromSession = true)
             controller = c
             onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() { finish() }
