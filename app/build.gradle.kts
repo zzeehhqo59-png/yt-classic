@@ -24,8 +24,8 @@ android {
         applicationId = "com.bear.ytclassic"
         minSdk = 23
         targetSdk = 35
-        versionCode = 7024
-        versionName = "6.0.24"
+        versionCode = 7025
+        versionName = "6.0.25"
     }
 
     if (keystoreFile != null) {
@@ -88,5 +88,6 @@ dependencies {
     implementation("com.google.android.exoplayer:exoplayer-hls:2.19.1")
     implementation("com.google.android.exoplayer:exoplayer-dash:2.19.1")
     implementation("com.google.android.exoplayer:exoplayer-ui:2.19.1")
+    implementation("com.google.android.exoplayer:exoplayer-database:2.19.1")
     implementation("com.google.android.exoplayer:extension-mediasession:2.19.1")
 }

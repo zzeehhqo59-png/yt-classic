@@ -348,7 +348,11 @@ class WatchLayer private constructor(private val a: AppCompatActivity, private v
         } else if (!inPip) bars.show(WindowInsetsCompat.Type.systemBars())
     }
 
-    private fun reattach() { playerView.player = null; playerView.player = player }
+    private fun reattach() {
+        playerView.player = null
+        playerView.player = player
+        if (::ctl.isInitialized) ctl.reapplyCaptions()
+    }
 
     override fun onStart(owner: LifecycleOwner) {
         if (!isExpanded() && !inPip) return

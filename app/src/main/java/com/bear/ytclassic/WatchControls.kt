@@ -382,6 +382,9 @@ class WatchControls(private val a: AppCompatActivity, private val root: View, pr
         updatePlayButton(); tracks.applyStyle(); updateCC()
     }
 
+    /** Call after PlayerView rebinds the player so our cue listener stays last. */
+    fun reapplyCaptions() { tracks.applyStyle() }
+
     fun detach() {
         tickJob?.cancel(); tickJob = null
         playerView.removeCallbacks(hideSeek)

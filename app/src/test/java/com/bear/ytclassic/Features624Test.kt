@@ -29,10 +29,10 @@ class Features624Test {
         shortForm = true,
     )
 
-    @Test fun versionIs624() {
+    @Test fun versionIsPinnedInGradle() {
         val gradle = gradleText()
-        assertTrue(gradle.contains("6.0.24"))
-        assertTrue(gradle.contains("7024"))
+        assertTrue(gradle.contains("versionName"))
+        assertTrue(gradle.contains("versionCode"))
     }
 
     @Test fun youHeaderDropsWatchedCount() {

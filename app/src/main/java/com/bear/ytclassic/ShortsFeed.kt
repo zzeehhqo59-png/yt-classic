@@ -1,9 +1,11 @@
 package com.bear.ytclassic
 
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.schabi.newpipe.extractor.InfoItem
@@ -69,6 +71,13 @@ object ShortsFeed {
 
     private fun historyUrls(): Set<String> =
         runCatching { History.recent(500).map { it.video.url }.toSet() }.getOrDefault(emptySet())
+    fun startDiscoverRelated(pager: Pager) {
+        (pager as? DiscoverShortsPager)?.startRelated()
+    }
+
+    fun releaseDiscover(pager: Pager?) {
+        (pager as? DiscoverShortsPager)?.release()
+    }
 }
 
 /**
@@ -109,7 +118,7 @@ class RelatedShortsPager(
     }
 }
 
-/** Pulls related first, then fill sources, then a small subscription share, and shuffles. */
+/** Fill first (timed), related in the background and drained when ready, plus a small subscription share. */
 class DiscoverShortsPager(
     private val related: RelatedShortsPager,
     private val fill: List<Pager>,
@@ -117,37 +126,110 @@ class DiscoverShortsPager(
     private val seen: MutableSet<String>,
     private val random: Random,
 ) : Pager {
-    override val hasMore get() = related.hasMore || fill.any { it.hasMore } || subs.any { it.hasMore }
+    private val relatedBuf = ArrayDeque<VideoItem>()
+    private val fillBuf = ArrayDeque<VideoItem>()
+    private val subBuf = ArrayDeque<VideoItem>()
+    private val bufLock = Any()
+    private var relatedJob = SupervisorJob()
+    private var relatedScope = CoroutineScope(relatedJob + Dispatchers.IO)
+    private var relatedStarted = false
+    private var pages = 0
+
+    /** Start fill + related in the background; [next] returns as soon as fill (or ready related) can compose a page. */
+    fun startRelated() {
+        if (relatedJob.isCancelled) {
+            relatedJob = SupervisorJob()
+            relatedScope = CoroutineScope(relatedJob + Dispatchers.IO)
+            relatedStarted = false
+        }
+        if (relatedStarted) return
+        relatedStarted = true
+        pump(relatedBuf) { if (related.hasMore) related.next() else emptyList() }
+        fill.forEach { p -> pump(fillBuf) { if (p.hasMore) p.next() else emptyList() } }
+        subs.forEach { p -> pump(subBuf) { if (p.hasMore) p.next() else emptyList() } }
+    }
+
+    private fun pump(buf: ArrayDeque<VideoItem>, fetch: suspend () -> List<VideoItem>) {
+        relatedScope.launch {
+            var emptyStreak = 0
+            while (isActive && emptyStreak < ShortsLogic.SEARCH_ATTEMPTS) {
+                val batch = runCatching { fetch() }.getOrDefault(emptyList())
+                if (batch.isEmpty()) {
+                    emptyStreak++
+                    continue
+                }
+                emptyStreak = 0
+                synchronized(bufLock) { buf.addAll(batch) }
+            }
+        }
+    }
+
+    fun release() {
+        relatedJob.cancel()
+        synchronized(bufLock) {
+            relatedBuf.clear()
+            fillBuf.clear()
+            subBuf.clear()
+        }
+    }
+
+    private fun drain(buf: ArrayDeque<VideoItem>): List<VideoItem> = synchronized(bufLock) {
+        buildList { while (buf.isNotEmpty()) add(buf.removeFirst()) }
+    }
+
+    private fun pending(buf: ArrayDeque<VideoItem>): Boolean = synchronized(bufLock) { buf.isNotEmpty() }
+
+    private fun requeue(src: List<VideoItem>, buf: ArrayDeque<VideoItem>, used: Set<String>) {
+        val left = src.filter { it.url.isNotEmpty() && it.url !in used }
+        if (left.isEmpty()) return
+        synchronized(bufLock) { left.asReversed().forEach { buf.addFirst(it) } }
+    }
+
+
+    override val hasMore get() =
+        related.hasMore || pending(relatedBuf) || fill.any { it.hasMore } || pending(fillBuf) ||
+            subs.any { it.hasMore } || pending(subBuf)
 
     override suspend fun next(): List<VideoItem> {
-        var tries = 0
-        while (tries < ShortsLogic.SEARCH_ATTEMPTS && hasMore) {
-            val (rel, fillItems, subItems) = coroutineScope {
-                val relD = async { if (related.hasMore) runCatching { related.next() }.getOrDefault(emptyList()) else emptyList() }
-                val fillD = async { pull(fill) }
-                val subD = async { pull(subs) }
-                Triple(relD.await(), fillD.await(), subD.await())
+        startRelated()
+        val waitMs = if (pages == 0) ShortsDiscover.FIRST_WAIT_MS else ShortsDiscover.FILL_TIMEOUT_MS
+        val deadline = System.currentTimeMillis() + waitMs
+        while (System.currentTimeMillis() < deadline) {
+            val remaining = deadline - System.currentTimeMillis()
+            if (remaining > 0 && !pending(fillBuf) && !pending(relatedBuf) && (pages == 0 || !pending(subBuf))) {
+                // Wait for any background source; do not join hung fetches.
+                withTimeoutOrNull(minOf(remaining, 400)) {
+                    while (!pending(fillBuf) && !pending(relatedBuf) && (pages == 0 || !pending(subBuf)) && isActive) {
+                        delay(50)
+                    }
+                }
             }
+            val fillItems = drain(fillBuf)
+            val rel = drain(relatedBuf)
+            val subItems = if (pages == 0) emptyList() else drain(subBuf)
             val hidden = hiddenLists()
-            val mixed = ShortsDiscover.compose(rel, fillItems, subItems, seen, hidden.first, hidden.second, random)
+            var mixed = ShortsDiscover.compose(rel, fillItems, subItems, seen, hidden.first, hidden.second, random)
+            if (mixed.isEmpty() && pages == 0 && (fillItems.isNotEmpty() || rel.isNotEmpty())) {
+                // First page last resort: allow already-watched clips (still skip hidden) so swipe works.
+                mixed = ShortsDiscover.compose(rel, fillItems, subItems, emptySet(), hidden.first, hidden.second, random)
+            }
             mixed.forEach {
                 seen.add(it.url)
                 ShortsSeen.mark(it.url)
                 related.offerSeed(it.url)
             }
-            if (mixed.isNotEmpty()) return mixed
-            tries++
+            val used = mixed.map { it.url }.toSet()
+            requeue(fillItems, fillBuf, used)
+            requeue(rel, relatedBuf, used)
+            requeue(subItems, subBuf, used)
+            if (mixed.isNotEmpty()) {
+                pages++
+                return mixed
+            }
+            if (System.currentTimeMillis() >= deadline) break
+            delay(ShortsDiscover.RELATED_WAIT_MS)
         }
         return emptyList()
-    }
-
-    private suspend fun pull(sources: List<Pager>): List<VideoItem> {
-        if (sources.none { it.hasMore }) return emptyList()
-        return coroutineScope {
-            sources.filter { it.hasMore }.map { p ->
-                async { runCatching { p.next() }.getOrDefault(emptyList()) }
-            }.awaitAll()
-        }.flatten()
     }
 }
 

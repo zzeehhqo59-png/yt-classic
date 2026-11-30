@@ -20,7 +20,7 @@ class WatchTracks(private val a: AppCompatActivity, private val playerView: Styl
     }
 
     fun applyStyle() {
-        CaptionsApply.applyTo(playerView.subtitleView)
+        CaptionsApply.applyTo(playerView.subtitleView, player)
     }
 
     fun applyPrefs() {

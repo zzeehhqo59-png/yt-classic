@@ -57,25 +57,6 @@ object SettingsCaptions {
         }
     }
 
-    private fun sampleCue(): Cue {
-        val b = Cue.Builder().setText(SAMPLE)
-        when (Prefs.ccPos) {
-            Captions.POS_CENTER -> b
-                .setLine(0.5f, Cue.LINE_TYPE_FRACTION)
-                .setLineAnchor(Cue.ANCHOR_TYPE_MIDDLE)
-                .setPosition(0.5f)
-                .setPositionAnchor(Cue.ANCHOR_TYPE_MIDDLE)
-            Captions.POS_RIGHT -> b
-                .setLine(0.92f, Cue.LINE_TYPE_FRACTION)
-                .setLineAnchor(Cue.ANCHOR_TYPE_END)
-                .setPosition(1f)
-                .setPositionAnchor(Cue.ANCHOR_TYPE_END)
-            else -> b
-                .setLine(1f, Cue.LINE_TYPE_FRACTION)
-                .setLineAnchor(Cue.ANCHOR_TYPE_END)
-                .setPosition(0.5f)
-                .setPositionAnchor(Cue.ANCHOR_TYPE_MIDDLE)
-        }
-        return b.build()
-    }
+    private fun sampleCue(): Cue =
+        Captions.reposition(Cue.Builder().setText(SAMPLE).build(), Prefs.ccPos)
 }

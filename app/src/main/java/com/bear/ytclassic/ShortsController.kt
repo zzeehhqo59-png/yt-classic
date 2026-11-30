@@ -108,7 +108,7 @@ class ShortsController(
         showChrome(loading = false, error = null, empty = items.isEmpty())
         if (items.isEmpty()) {
             if (fromSession) attachDiscover(items)
-            else feed = pagerSrc
+            else setFeed(pagerSrc)
             return
         }
         items.forEach { ShortsSeen.mark(it.url) }
@@ -116,16 +116,25 @@ class ShortsController(
         pager.setCurrentItem(index, false)
         pager.post { bindCurrent() }
         if (fromSession) attachDiscover(items)
-        else feed = pagerSrc
+        else setFeed(pagerSrc)
+    }
+
+    private fun setFeed(pagerSrc: Pager?) {
+        if (feed !== pagerSrc) ShortsFeed.releaseDiscover(feed)
+        feed = pagerSrc
+        if (pagerSrc != null) ShortsFeed.startDiscoverRelated(pagerSrc)
     }
 
     /** After opened clips (search / channel / history), continue with the discover feed. */
     private fun attachDiscover(opened: List<VideoItem>) {
+        ShortsFeed.releaseDiscover(feed)
         feed = null
         moreJob?.cancel()
         scope.launch {
             val p = runCatching { ShortsFeed.create(extraSeeds = opened) }.getOrNull() ?: return@launch
+            ShortsFeed.startDiscoverRelated(p)
             feed = p
+            ShortsDbg.log("attachDiscover opened=${opened.size} pager=${adapter.items.size}")
             if (ShortsLogic.shouldLoadMore(pager.currentItem, adapter.items.size, p.hasMore)) loadMore()
         }
     }
@@ -135,11 +144,19 @@ class ShortsController(
         showChrome(loading = true, error = null, empty = false)
         scope.launch {
             try {
+                ShortsFeed.releaseDiscover(feed)
                 val p = ShortsFeed.create()
+                ShortsFeed.startDiscoverRelated(p)
+                val t0 = SystemClock.elapsedRealtime()
                 val first = if (p.hasMore) p.next() else emptyList()
+                ShortsDbg.log("feed first page size=${first.size} took=${SystemClock.elapsedRealtime() - t0}ms")
                 feed = p
-                if (first.isEmpty()) showChrome(loading = false, error = null, empty = true)
-                else load(first, 0, p)
+                if (first.isEmpty()) {
+                    if (p.hasMore) {
+                        showChrome(loading = true, error = null, empty = false)
+                        loadMore()
+                    } else showChrome(loading = false, error = null, empty = true)
+                } else load(first, 0, p)
             } catch (e: Throwable) {
                 showChrome(loading = false, error = Errors.list(e), empty = false)
             }
@@ -168,6 +185,7 @@ class ShortsController(
         uiJob?.cancel()
         moreJob?.cancel()
         ShortsComments.dismiss()
+        ShortsFeed.releaseDiscover(feed)
         currentHolder()?.playerView?.let { ShortsPlayback.unbind(it) }
     }
 
@@ -308,7 +326,8 @@ class ShortsController(
         ShortsSeen.mark(item.url)
         val holder = currentHolder() ?: return
         val nextItem = adapter.items.getOrNull(index + 1)
-        ShortsPlayback.bind(holder.playerView, item, nextItem)
+        val prevItem = adapter.items.getOrNull(index - 1)
+        ShortsPlayback.bind(holder.playerView, item, nextItem, prevItem)
         adapter.refresh(item)
         prefetchComments(item)
         startTick()
@@ -351,9 +370,13 @@ class ShortsController(
         val p = feed ?: return
         if (!p.hasMore || moreJob?.isActive == true) return
         moreJob = scope.launch {
+            val t0 = SystemClock.elapsedRealtime()
             val more = runCatching { p.next() }.getOrDefault(emptyList())
-            if (more.isNotEmpty()) adapter.append(more)
-            else if (adapter.items.isEmpty()) showChrome(loading = false, error = null, empty = true)
+            ShortsDbg.log("feed append size=${more.size} pager=${adapter.items.size + more.size} took=${SystemClock.elapsedRealtime() - t0}ms")
+            if (more.isNotEmpty()) {
+                if (adapter.items.isEmpty()) load(more, 0, p)
+                else adapter.append(more)
+            } else if (adapter.items.isEmpty() && p.hasMore.not()) showChrome(loading = false, error = null, empty = true)
         }
     }
 

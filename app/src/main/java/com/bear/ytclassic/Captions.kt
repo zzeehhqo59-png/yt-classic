@@ -1,9 +1,12 @@
 package com.bear.ytclassic
 
+import com.google.android.exoplayer2.text.Cue
+
 /**
  * Caption preference math. Android styling is applied through [CaptionsApply]
  * using ExoPlayer 2.19.1 [com.google.android.exoplayer2.ui.CaptionStyleCompat]
  * and [com.google.android.exoplayer2.ui.SubtitleView] (edge type ints match that API).
+ * Cue line/position is overwritten by [reposition] so the user placement wins over the stream.
  */
 object Captions {
     const val SIZE_SMALL = 0
@@ -99,4 +102,34 @@ object Captions {
         val name = runCatching { java.util.Locale.forLanguageTag(tag).getDisplayName(java.util.Locale("th")) }.getOrNull()
         return name?.takeIf { it.isNotBlank() && !it.equals(tag, ignoreCase = true) } ?: tag
     }
+
+    /** Vertical/horizontal placement for [reposition], using ExoPlayer 2.19.1 Cue constants. */
+    data class Placement(
+        val line: Float,
+        val lineType: Int,
+        val lineAnchor: Int,
+        val position: Float,
+        val positionAnchor: Int,
+        /** Cue box width as a fraction of the view; shrink so stream size=1 does not stay full-width. */
+        val size: Float,
+    )
+
+    fun placement(pos: Int): Placement = when (pos) {
+        POS_CENTER -> Placement(0.5f, Cue.LINE_TYPE_FRACTION, Cue.ANCHOR_TYPE_MIDDLE, 0.5f, Cue.ANCHOR_TYPE_MIDDLE, 0.86f)
+        POS_RIGHT -> Placement(0.92f, Cue.LINE_TYPE_FRACTION, Cue.ANCHOR_TYPE_END, 0.98f, Cue.ANCHOR_TYPE_END, 0.44f)
+        else -> Placement(0.92f, Cue.LINE_TYPE_FRACTION, Cue.ANCHOR_TYPE_END, 0.5f, Cue.ANCHOR_TYPE_MIDDLE, 0.86f)
+    }
+
+    /** Rebuilds a cue so [pos] is applied even when the stream set its own line/position/size. */
+    fun reposition(cue: Cue, pos: Int): Cue {
+        val p = placement(pos)
+        return cue.buildUpon()
+            .setLine(p.line, p.lineType)
+            .setLineAnchor(p.lineAnchor)
+            .setPosition(p.position)
+            .setPositionAnchor(p.positionAnchor)
+            .setSize(p.size)
+            .build()
+    }
+
 }
