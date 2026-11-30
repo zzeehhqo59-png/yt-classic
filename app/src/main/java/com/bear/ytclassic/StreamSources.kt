@@ -49,21 +49,25 @@ object StreamSources {
         }
         val audios = AudioTracks.filter(allAudio, chosen).ifEmpty { allAudio }
         val byHeight = LinkedHashMap<Int, Playback.Quality>()
-        val videoOnly = info.videoOnlyStreams.filter { ok(it) && it.height > 0 }
+        fun labelPx(v: VideoStream) = QualityLabel.pixels(v.width, v.height)
+        val videoOnly = info.videoOnlyStreams.filter { ok(it) && labelPx(it) > 0 }
         if (audios.isNotEmpty()) {
-            videoOnly.groupBy { it.height }.forEach { (h, list) ->
+            videoOnly.groupBy { labelPx(it) }.forEach { (h, list) ->
                 val v: VideoStream = list.firstOrNull { it.format == MediaFormat.MPEG_4 && (it.codec ?: "").startsWith("avc") }
                     ?: list.firstOrNull { it.format == MediaFormat.MPEG_4 } ?: list.first()
                 val a = bestAudio(audios, v.format == MediaFormat.WEBM) ?: return@forEach
-                val label = "${h}p" + if (v.fps > 30) "${v.fps}" else ""
+                val label = QualityLabel.text(v.width, v.height, v.fps).ifEmpty { "${h}p" }
                 byHeight[h] = Playback.Quality(label, h) {
                     MergingMediaSource(true, prog.createMediaSource(MediaItem.fromUri(v.content)), prog.createMediaSource(MediaItem.fromUri(a.content)))
                 }
             }
         }
         info.videoStreams.filter { ok(it) }.forEach { v ->
-            val h = v.height.takeIf { it > 0 } ?: v.resolution.filter { c -> c.isDigit() }.take(4).toIntOrNull() ?: 0
-            if (!byHeight.containsKey(h)) byHeight[h] = Playback.Quality(if (h > 0) "${h}p" else v.resolution, h) { prog.createMediaSource(MediaItem.fromUri(v.content)) }
+            val h = labelPx(v).takeIf { it > 0 } ?: v.resolution.filter { c -> c.isDigit() }.take(4).toIntOrNull() ?: 0
+            if (!byHeight.containsKey(h)) {
+                val label = QualityLabel.text(v.width, v.height).ifEmpty { if (h > 0) "${h}p" else v.resolution }
+                byHeight[h] = Playback.Quality(label, h) { prog.createMediaSource(MediaItem.fromUri(v.content)) }
+            }
         }
         out.addAll(byHeight.values.sortedBy { it.height })
         if (audios.isNotEmpty()) runCatching { adaptive(info, videoOnly, audios, dsFactory) }.getOrNull()?.let { out.add(it) }
@@ -78,8 +82,8 @@ object StreamSources {
     private fun adaptive(info: StreamInfo, videoOnly: List<VideoStream>, audios: List<AudioStream>, dsFactory: DataSource.Factory): Playback.Quality? {
         val durS = info.duration.takeIf { it > 0 } ?: return null
         fun indexed(s: org.schabi.newpipe.extractor.stream.Stream) = s.itagItem?.let { it.initEnd > 0 && it.indexEnd > it.indexStart && it.indexStart > 0 } == true
-        val vids = videoOnly.filter { it.format == MediaFormat.MPEG_4 && (it.codec ?: "").startsWith("avc") && indexed(it) && it.height <= 1080 }
-            .groupBy { it.height }.map { (_, l) -> l.maxBy { v -> v.itagItem!!.bitrate } }.sortedBy { it.height }
+        val vids = videoOnly.filter { it.format == MediaFormat.MPEG_4 && (it.codec ?: "").startsWith("avc") && indexed(it) && QualityLabel.pixels(it.width, it.height) <= 1080 }
+            .groupBy { QualityLabel.pixels(it.width, it.height) }.map { (_, l) -> l.maxBy { v -> v.itagItem!!.bitrate } }.sortedBy { QualityLabel.pixels(it.width, it.height) }
         if (vids.size < 2) return null
         val a = audios.filter { it.format == MediaFormat.M4A && indexed(it) }.maxByOrNull { it.itagItem!!.bitrate } ?: return null
         fun esc(u: String) = u.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")

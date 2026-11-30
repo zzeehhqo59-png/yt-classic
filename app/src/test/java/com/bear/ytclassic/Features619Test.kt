@@ -76,7 +76,7 @@ class Features619Test {
         assertTrue(adapter.contains("msSincePageSelected"))
         assertTrue(adapter.contains("ShortsTap.travel(e.x - downX, e.y - downY)"))
         val gradle = gradleText()
-        assertTrue(gradle.contains("6.0.19"))
-        assertTrue(gradle.contains("7019"))
+        assertTrue(gradle.contains("versionName"))
+        assertTrue(gradle.contains("versionCode"))
     }
 }

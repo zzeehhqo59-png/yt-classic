@@ -41,6 +41,7 @@ object ShortsComments {
         val height = (c.resources.displayMetrics.heightPixels - topPx).coerceAtLeast(c.resources.displayMetrics.heightPixels / 2)
         v.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height)
         dlg.setContentView(v)
+        dlg.roundContainer()
         dlg.window?.setDimAmount(0.15f)
         dlg.behavior.apply {
             peekHeight = height

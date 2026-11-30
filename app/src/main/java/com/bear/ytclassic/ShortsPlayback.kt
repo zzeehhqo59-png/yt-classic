@@ -64,7 +64,10 @@ object ShortsPlayback {
     }
 
     /** Resolved video height from the current ExoPlayer, or 0 if not yet known / not a real height. */
-    fun playingHeight(): Int = ShortsClip.displayedHeight(current?.videoFormat?.height ?: 0) ?: 0
+    fun playingHeight(): Int {
+        val f = current?.videoFormat ?: return 0
+        return ShortsClip.displayedHeight(QualityLabel.pixels(f.width, f.height)) ?: 0
+    }
 
     fun toggleMute(): Boolean {
         muted = !muted

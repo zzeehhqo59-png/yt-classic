@@ -3,7 +3,7 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:background="#FF212121"
+    android:background="@drawable/bg_sheet_dark"
     android:paddingTop="8dp"
     android:paddingBottom="16dp">
 

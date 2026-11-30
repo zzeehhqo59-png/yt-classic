@@ -16,6 +16,41 @@
     <item name="colorOnSurface">@color/text1</item>
     <!-- no right-to-left activity slide (Android 14+ / XOS ignore overridePendingTransition) -->
     <item name="android:windowAnimationStyle">@style/NoActivityAnimation</item>
+    <item name="alertDialogTheme">@style/Theme.YTClassic.Dialog</item>
+    <item name="materialAlertDialogTheme">@style/Theme.YTClassic.Dialog</item>
+    <item name="bottomSheetDialogTheme">@style/Theme.YTClassic.BottomSheet</item>
+    <item name="popupMenuStyle">@style/Widget.YTClassic.PopupMenu</item>
+  </style>
+  <style name="Theme.YTClassic.Dialog" parent="Theme.MaterialComponents.DayNight.Dialog.Alert">
+    <item name="dialogCornerRadius">16dp</item>
+    <item name="colorSurface">@color/surface</item>
+    <item name="colorOnSurface">@color/text1</item>
+    <item name="android:colorBackground">@color/surface</item>
+    <item name="android:windowBackground">@drawable/bg_dialog</item>
+    <item name="buttonBarNegativeButtonStyle">@style/Widget.YTClassic.DialogButton</item>
+    <item name="buttonBarPositiveButtonStyle">@style/Widget.YTClassic.DialogButton</item>
+  </style>
+  <style name="Widget.YTClassic.DialogButton" parent="Widget.MaterialComponents.Button.TextButton.Dialog">
+    <item name="android:textColor">@color/text1</item>
+  </style>
+  <style name="Theme.YTClassic.BottomSheet" parent="Theme.MaterialComponents.DayNight.BottomSheetDialog">
+    <item name="bottomSheetStyle">@style/Widget.YTClassic.BottomSheet</item>
+    <item name="colorSurface">@color/surface</item>
+    <item name="android:colorBackground">@android:color/transparent</item>
+  </style>
+  <style name="Widget.YTClassic.BottomSheet" parent="Widget.MaterialComponents.BottomSheet.Modal">
+    <item name="shapeAppearanceOverlay">@style/Shape.YTClassic.Sheet</item>
+    <item name="backgroundTint">@color/surface</item>
+  </style>
+  <style name="Shape.YTClassic.Sheet" parent="">
+    <item name="cornerFamily">rounded</item>
+    <item name="cornerSizeTopLeft">16dp</item>
+    <item name="cornerSizeTopRight">16dp</item>
+    <item name="cornerSizeBottomLeft">0dp</item>
+    <item name="cornerSizeBottomRight">0dp</item>
+  </style>
+  <style name="Widget.YTClassic.PopupMenu" parent="Widget.MaterialComponents.PopupMenu">
+    <item name="android:popupBackground">@drawable/bg_popup</item>
   </style>
   <style name="Theme.YTClassic.Watch" parent="Theme.YTClassic">
     <item name="android:statusBarColor">@android:color/transparent</item>

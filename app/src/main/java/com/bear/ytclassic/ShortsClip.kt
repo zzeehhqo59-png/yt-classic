@@ -34,8 +34,11 @@ object ShortsClip {
         val autoH = displayedHeight(playingHeight) ?: displayedHeight(heights.getOrNull(autoIndex) ?: 0)
         val out = ArrayList<QualityChoice>(heights.size + 1)
         out += QualityChoice("อัตโนมัติ" + (autoH?.let { " (${it}p)" } ?: ""), index = -1)
+        val seen = HashSet<String>()
         heights.forEachIndexed { i, h ->
-            if (displayedHeight(h) != null) out += QualityChoice("${h}p", index = i)
+            val p = displayedHeight(h) ?: return@forEachIndexed
+            val label = "${p}p"
+            if (seen.add(label)) out += QualityChoice(label, index = i)
         }
         return out
     }

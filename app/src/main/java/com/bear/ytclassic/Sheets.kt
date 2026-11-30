@@ -19,6 +19,14 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
 
 private fun Context.px(dp: Float) = (dp * resources.displayMetrics.density).toInt()
 
+/** Lets the content drawable show its own top corners. */
+fun BottomSheetDialog.roundContainer() {
+    setOnShowListener {
+        findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
+            ?.setBackgroundColor(Color.TRANSPARENT)
+    }
+}
+
 /** Rounded bottom sheet with a drag handle (YouTube style); [build] adds the rows. */
 fun Context.sheet(build: (LinearLayout, BottomSheetDialog) -> Unit): BottomSheetDialog {
     val dlg = BottomSheetDialog(this)
@@ -31,9 +39,7 @@ fun Context.sheet(build: (LinearLayout, BottomSheetDialog) -> Unit): BottomSheet
     build(box, dlg)
     val scroll = NestedScrollView(this).apply { setBackgroundResource(R.drawable.bg_sheet); addView(box) }
     dlg.setContentView(scroll)
-    dlg.setOnShowListener {
-        dlg.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)?.setBackgroundColor(Color.TRANSPARENT)
-    }
+    dlg.roundContainer()
     dlg.window?.setDimAmount(0.6f)
     dlg.behavior.apply { state = BottomSheetBehavior.STATE_EXPANDED; skipCollapsed = true; maxWidth = px(640f) }
     dlg.show()

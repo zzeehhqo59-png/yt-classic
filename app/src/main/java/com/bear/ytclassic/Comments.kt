@@ -48,6 +48,7 @@ fun showCommentsSheet(c: Context, info: CommentsInfo, topPx: Int) {
     val height = c.resources.displayMetrics.heightPixels - topPx
     v.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height)
     dlg.setContentView(v)
+    dlg.roundContainer()
     dlg.window?.setDimAmount(0.25f)
     dlg.behavior.apply { peekHeight = height; state = BottomSheetBehavior.STATE_EXPANDED; skipCollapsed = true }
     val scope = MainScope()

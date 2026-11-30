@@ -23,6 +23,7 @@ object ShortsMenu {
         val dlg = BottomSheetDialog(c)
         val v = LayoutInflater.from(c).inflate(R.layout.sheet_shorts_menu, null)
         dlg.setContentView(v)
+        dlg.roundContainer()
         val meta = ShortsPlayback.clip(item.url)
         v.findViewById<View>(R.id.menuDesc).setOnClickListener {
             dlg.dismiss()
@@ -63,6 +64,7 @@ object ShortsMenu {
         val dlg = BottomSheetDialog(c)
         val v = LayoutInflater.from(c).inflate(R.layout.sheet_shorts_desc, null)
         dlg.setContentView(v)
+        dlg.roundContainer()
         v.findViewById<View>(R.id.descClose).setOnClickListener { dlg.dismiss() }
         val tv = v.findViewById<TextView>(R.id.descText)
         val body = desc.takeIf { it.isNotBlank() } ?: item.title.ifBlank { "ไม่มีคำอธิบาย" }

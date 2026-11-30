@@ -86,7 +86,7 @@ object Downloads {
 
     // ---- choosing streams ----
     private fun prog(s: org.schabi.newpipe.extractor.stream.Stream) = s.isUrl && s.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP
-    private fun h(v: VideoStream) = v.height.takeIf { it > 0 } ?: v.resolution.filter { it.isDigit() }.take(4).toIntOrNull() ?: 0
+    private fun h(v: VideoStream) = QualityLabel.pixels(v.width, v.height).takeIf { it > 0 } ?: v.resolution.filter { it.isDigit() }.take(4).toIntOrNull() ?: 0
 
     fun bestAudio(info: StreamInfo): AudioStream? {
         val all = info.audioStreams.filter { prog(it) && it.format == MediaFormat.M4A }
@@ -94,19 +94,19 @@ object Downloads {
         return orig.maxByOrNull { if (it.averageBitrate > 0) it.averageBitrate else it.bitrate }
     }
     private fun muxed(info: StreamInfo) = info.videoStreams.filter { prog(it) && it.format == MediaFormat.MPEG_4 }
-    private fun videoOnly(info: StreamInfo) = info.videoOnlyStreams.filter { prog(it) && it.format == MediaFormat.MPEG_4 && (it.codec ?: "").startsWith("avc") && it.height > 0 }
+    private fun videoOnly(info: StreamInfo) = info.videoOnlyStreams.filter { prog(it) && it.format == MediaFormat.MPEG_4 && (it.codec ?: "").startsWith("avc") && h(it) > 0 }
 
     /** (video, audio-or-null) to fetch for [height]: a ready-made mp4 when one has that height, else video-only + m4a to merge. */
     fun pick(info: StreamInfo, height: Int): Pair<VideoStream, AudioStream?>? {
         muxed(info).filter { h(it) == height }.firstOrNull()?.let { return it to null }
         val a = bestAudio(info)
-        if (a != null) videoOnly(info).filter { it.height == height }.maxByOrNull { it.bitrate }?.let { return it to a }
+        if (a != null) videoOnly(info).filter { h(it) == height }.maxByOrNull { it.bitrate }?.let { return it to a }
         return muxed(info).maxByOrNull { h(it) }?.let { it to null }
     }
 
     data class Option(val label: String, val height: Int, val audio: Boolean)
     fun options(info: StreamInfo): List<Option> {
-        val hs = (muxed(info).map { h(it) } + (if (bestAudio(info) != null) videoOnly(info).map { it.height } else emptyList())).filter { it > 0 }.distinct().sortedDescending()
+        val hs = (muxed(info).map { h(it) } + (if (bestAudio(info) != null) videoOnly(info).map { h(it) } else emptyList())).filter { it > 0 }.distinct().sortedDescending()
         val audio = bestAudio(info)
         fun size(height: Int): String {
             val p = pick(info, height) ?: return ""
