@@ -34,7 +34,7 @@ class ChannelAboutActivity : YtActivity() {
         findViewById<View>(R.id.btnBack).setOnClickListener { if (!WatchLayer.consumeBack(this)) finish() }
         val name = intent.getStringExtra(EXTRA_NAME).orEmpty()
         findViewById<TextView>(R.id.title).text = name.ifBlank { "เกี่ยวกับ" }
-        list = findViewById(R.id.list)
+        list = findViewById(R.id.about_list)
         build(aboutFrom(intent), intent.getStringExtra(EXTRA_URL).orEmpty())
     }
 

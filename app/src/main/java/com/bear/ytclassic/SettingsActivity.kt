@@ -53,7 +53,7 @@ class SettingsActivity : YtActivity() {
         attachPlayerUi()
         findViewById<View>(R.id.root).padForSystemBars()
         findViewById<View>(R.id.btnBack).setOnClickListener { if (!WatchLayer.consumeBack(this)) finish() }
-        list = findViewById(R.id.list)
+        list = findViewById(R.id.settings_list)
         build()
     }
 

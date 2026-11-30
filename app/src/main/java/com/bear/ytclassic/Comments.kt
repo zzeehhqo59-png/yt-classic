@@ -4,7 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.ImageButton
-import android.widget.PopupMenu
+import androidx.appcompat.widget.PopupMenu
 import android.widget.Toast
 import android.text.method.LinkMovementMethod
 import android.view.LayoutInflater

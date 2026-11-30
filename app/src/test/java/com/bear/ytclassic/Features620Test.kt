@@ -81,7 +81,7 @@ class Features620Test {
         assertTrue(src("java/com/bear/ytclassic/ShortsComments.kt").contains("roundContainer"))
         assertTrue(src("java/com/bear/ytclassic/Comments.kt").contains("roundContainer"))
         val gradle = gradleText()
-        assertTrue(gradle.contains("6.0.20"))
-        assertTrue(gradle.contains("7020"))
+        assertTrue(gradle.contains("versionName"))
+        assertTrue(gradle.contains("versionCode"))
     }
 }

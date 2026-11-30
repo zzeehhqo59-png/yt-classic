@@ -20,6 +20,7 @@
     <item name="materialAlertDialogTheme">@style/Theme.YTClassic.Dialog</item>
     <item name="bottomSheetDialogTheme">@style/Theme.YTClassic.BottomSheet</item>
     <item name="popupMenuStyle">@style/Widget.YTClassic.PopupMenu</item>
+    <item name="android:popupMenuStyle">@style/Widget.YTClassic.PopupMenu</item>
   </style>
   <style name="Theme.YTClassic.Dialog" parent="Theme.MaterialComponents.DayNight.Dialog.Alert">
     <item name="dialogCornerRadius">16dp</item>

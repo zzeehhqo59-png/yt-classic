@@ -88,7 +88,7 @@ class WatchLayer private constructor(private val a: AppCompatActivity, private v
     private val playerError: TextView = root.findViewById(R.id.playerError)
     private val playerLoading: View = root.findViewById(R.id.playerLoading)
     private val btnMinimize: View = root.findViewById(R.id.btnMinimize)
-    private val list: RecyclerView = root.findViewById(R.id.list)
+    private val list: RecyclerView = root.findViewById(R.id.watch_list)
     private val header: WatchHeaderAdapter = WatchHeaderAdapter(a, WatchHeaderBridge(
         onMore = { moreSheet() },
         onComments = { openComments() },

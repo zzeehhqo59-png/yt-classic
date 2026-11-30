@@ -1,6 +1,6 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent" android:background="#000000" android:clipChildren="false">
-  <androidx.recyclerview.widget.RecyclerView android:id="@+id/list" android:background="@color/bg" android:layout_width="match_parent" android:layout_height="match_parent"/>
+  <androidx.recyclerview.widget.RecyclerView android:id="@+id/watch_list" android:background="@color/bg" android:layout_width="match_parent" android:layout_height="match_parent"/>
   <com.bear.ytclassic.DragFrame android:id="@+id/playerBox" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="#000000" android:clipChildren="false">
     <com.google.android.exoplayer2.ui.StyledPlayerView android:id="@+id/playerView" android:layout_width="match_parent" android:layout_height="match_parent"
         app:use_controller="false" app:use_artwork="false" app:show_buffering="always" app:surface_type="texture_view"/>

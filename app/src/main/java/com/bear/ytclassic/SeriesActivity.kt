@@ -36,7 +36,7 @@ class SeriesActivity : YtActivity() {
         if (url.isBlank()) { finish(); return }
         findViewById<TextView>(R.id.barTitle).text = intent.getStringExtra("title").orEmpty()
         findViewById<View>(R.id.btnBack).setOnClickListener { if (!WatchLayer.consumeBack(this)) finish() }
-        val list = findViewById<RecyclerView>(R.id.list)
+        val list = findViewById<RecyclerView>(R.id.series_list)
         list.layoutManager = LinearLayoutManager(this)
         list.adapter = ConcatAdapter(hero, episodes)
         list.onNearEnd { vm.loadMore() }

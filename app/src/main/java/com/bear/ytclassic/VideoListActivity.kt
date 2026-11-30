@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
-import android.widget.PopupMenu
+import androidx.appcompat.widget.PopupMenu
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -54,7 +54,7 @@ class VideoListActivity : YtActivity() {
         adapter = VideoAdapter(false, onMore = { v, item -> moreFor(v, item) }, canHide = mode == "history") { v ->
             if (mode == "history") openVideo(v) else playFrom(adapter.items.indexOfFirst { it.url == v.url })
         }
-        val list = findViewById<RecyclerView>(R.id.list)
+        val list = findViewById<RecyclerView>(R.id.video_list)
         list.layoutManager = LinearLayoutManager(this)
         list.adapter = if (mode == "history") adapter else ConcatAdapter(header, adapter)
         val menu = findViewById<View>(R.id.btnMenu)

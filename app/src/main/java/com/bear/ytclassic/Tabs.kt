@@ -39,7 +39,7 @@ class SubsFragment : Fragment() {
     override fun onViewCreated(view: View, s: Bundle?) {
         root = view
         videos = VideoAdapter(true) { requireContext().openVideo(it) }
-        val list = view.findViewById<RecyclerView>(R.id.list)
+        val list = view.findViewById<RecyclerView>(R.id.feed_list)
         list.layoutManager = LinearLayoutManager(requireContext())
         list.adapter = ConcatAdapter(header, videos)
         val refresh = view.findViewById<SwipeRefreshLayout>(R.id.refresh)
