@@ -21,6 +21,7 @@ class WatchHeaderAdapter(private val a: AppCompatActivity, private val cb: Callb
         fun moreSheet()
         fun share()
         fun save()
+        fun download() {}
         /** Local rating of the current video: 1 ถูกใจ, -1 ไม่ชอบ, 0 none. */
         fun rating(): Int
         fun rate(value: Int)
@@ -33,7 +34,7 @@ class WatchHeaderAdapter(private val a: AppCompatActivity, private val cb: Callb
         fun seekTo(ms: Long) {}
     }
 
-    private var title = ""; private var channel = ""; private var meta = ""; private var stats = ""
+    private var title = ""; private var channel = ""; private var meta = ""; private var stats = ""; private var videoUrl = ""
     private var avatar: String? = null; private var channelUrl: String? = null; private var subCount = -1L; private var likes = ""; private var desc: CharSequence = ""
 
     private var cTitle: String? = null; private var cPreview: String? = null; private var cAvatar: String? = null
@@ -49,13 +50,14 @@ class WatchHeaderAdapter(private val a: AppCompatActivity, private val cb: Callb
     fun reset() { likes = ""; desc = ""; subCount = -1; stats = "" }
 
     fun bindItem(v: VideoItem) {
-        title = v.title; channel = v.channel; avatar = v.avatar; channelUrl = v.channelUrl
+        videoUrl = v.url; title = v.title; channel = v.channel; avatar = v.avatar; channelUrl = v.channelUrl
         meta = listOf(Fmt.channelLabel(v.channel, v.channelUrl), Fmt.views(v.views, v.live), Fmt.ageMs(v.uploadedMs, v.age).takeUnless { v.live }.orEmpty()).filter { it.isNotBlank() }.joinToString("  ")
         if (stats.isEmpty()) stats = meta
         notifyItemChanged(0)
     }
 
     fun bindInfo(i: StreamInfo) {
+        videoUrl = i.url
         val live = i.streamType == StreamType.LIVE_STREAM
         title = i.name
         channel = i.uploaderName.orEmpty()
@@ -126,6 +128,11 @@ class WatchHeaderAdapter(private val a: AppCompatActivity, private val cb: Callb
         v.findViewById<TextView>(R.id.likeCount).apply { text = likes; visibility = if (likes.isEmpty()) View.GONE else View.VISIBLE }
         v.findViewById<View>(R.id.btnShare).setOnClickListener { cb.share() }
         v.findViewById<View>(R.id.btnSave).setOnClickListener { cb.save() }
+        val dl = v.findViewById<android.widget.ImageButton>(R.id.btnDownload)
+        val mark = Downloads.badgeFor(videoUrl)
+        dl.setImageResource(if (mark == "ดาวน์โหลดแล้ว") R.drawable.ic_check else R.drawable.ic_download)
+        dl.contentDescription = mark ?: "ดาวน์โหลด"
+        dl.setOnClickListener { cb.download() }
         v.findViewById<View>(R.id.btnMore).setOnClickListener { cb.moreSheet() }
         val cRow = v.findViewById<View>(R.id.commentsRow)
         cRow.visibility = if (cTitle == null) View.GONE else View.VISIBLE

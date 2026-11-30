@@ -101,6 +101,7 @@ class VideoAdapter(
         private val avatar: ImageView? = v.findViewById(R.id.avatar)
         private val more: View? = v.findViewById(R.id.more)
         private val watched: android.widget.ProgressBar? = v.findViewById(R.id.watched)
+        private val dlBadge: TextView? = v.findViewById(R.id.dlBadge)
 
         fun bind(it: VideoItem) {
             more?.setOnClickListener { view -> (onMore ?: { a, b -> a.showVideoMenu(b) })(view, it) }
@@ -120,6 +121,10 @@ class VideoAdapter(
                 badge != null -> { duration.text = badge; duration.setBackgroundResource(R.drawable.bg_badge); duration.visibility = View.VISIBLE }
                 it.durationSec > 0 -> { duration.text = Fmt.duration(it.durationSec); duration.setBackgroundResource(R.drawable.bg_duration); duration.visibility = View.VISIBLE }
                 else -> duration.visibility = View.GONE
+            }
+            val dl = Downloads.badgeFor(it.url)
+            dlBadge?.apply {
+                if (dl == null) visibility = View.GONE else { text = dl; visibility = View.VISIBLE }
             }
             title.text = it.title
             val views = Fmt.views(it.views, it.live)
@@ -155,6 +160,7 @@ class VideoAdapter(
 
         /** Channel / playlist rows in search results. */
         private fun bindOther(it: VideoItem) {
+            dlBadge?.visibility = View.GONE
             title.text = it.title
             avatar?.link(null, null); channel?.link(null, null)
             if (it.kind == 1) {

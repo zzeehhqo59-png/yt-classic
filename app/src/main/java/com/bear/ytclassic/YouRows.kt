@@ -31,6 +31,9 @@ class YouHistoryAdapter(private val onClick: (VideoItem) -> Unit) : RecyclerView
         val p = progress[video.url] ?: 0
         h.watched.visibility = if (p > 0 && !video.live) View.VISIBLE else View.GONE
         h.watched.progress = p
+        val dl = Downloads.badgeFor(video.url)
+        if (dl == null) h.dlBadge.visibility = View.GONE
+        else { h.dlBadge.text = dl; h.dlBadge.visibility = View.VISIBLE }
         h.itemView.setOnClickListener { onClick(video) }
     }
     class VH(v: View) : RecyclerView.ViewHolder(v) {
@@ -38,5 +41,6 @@ class YouHistoryAdapter(private val onClick: (VideoItem) -> Unit) : RecyclerView
         val title: TextView = v.findViewById(R.id.title)
         val duration: TextView = v.findViewById(R.id.duration)
         val watched: ProgressBar = v.findViewById(R.id.watched)
+        val dlBadge: TextView = v.findViewById(R.id.dlBadge)
     }
 }

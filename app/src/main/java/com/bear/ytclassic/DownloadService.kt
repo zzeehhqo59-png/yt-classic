@@ -10,6 +10,8 @@ import android.content.pm.ServiceInfo
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -31,6 +33,7 @@ class DownloadService : Service() {
     companion object {
         const val ACTION_START = "start"; const val ACTION_PAUSE = "pause"; const val ACTION_CANCEL = "cancel"
         private const val CH = "downloads"
+        private const val CH_DONE = "downloads_done"
         private const val FG_ID = 2000
         fun send(c: Context, action: String, id: Long) {
             val i = Intent(c, DownloadService::class.java).setAction(action).putExtra("id", id)
@@ -49,8 +52,15 @@ class DownloadService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel(CH, "การดาวน์โหลด", NotificationManager.IMPORTANCE_LOW))
+        if (Build.VERSION.SDK_INT >= 26) {
+            nm.createNotificationChannel(NotificationChannel(CH, "การดาวน์โหลด", NotificationManager.IMPORTANCE_LOW))
+            nm.createNotificationChannel(NotificationChannel(CH_DONE, "ดาวน์โหลดเสร็จแล้ว", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "แจ้งเตือนเมื่อดาวน์โหลดเสร็จหรือไม่สำเร็จ"
+                enableVibration(true)
+            })
+        }
         Downloads.fixInterrupted()
+        Downloads.fixIncomplete(this)
     }
 
     private fun goForeground(text: String) {
@@ -87,7 +97,14 @@ class DownloadService : Service() {
     private fun pi(action: String, id: Long): PendingIntent = PendingIntent.getService(this, (id * 10 + action.length).toInt(),
         Intent(this, DownloadService::class.java).setAction(action).putExtra("id", id), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     private fun openApp(): PendingIntent = PendingIntent.getActivity(this, 1, Intent(this, MainActivity::class.java).putExtra("tab", "library")
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
+    private fun playOrLibrary(d: Downloads.Dl, ok: Boolean): PendingIntent {
+        val i = Intent(this, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        if (ok) i.putExtra("playDownloadId", d.id) else i.putExtra("tab", "library")
+        return PendingIntent.getActivity(this, FG_ID + d.id.toInt(), i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
 
     private fun progressNotif(d: Downloads.Dl, done: Long, total: Long, merging: Boolean) {
         val pct = if (total > 0) (done * 100 / total).toInt() else 0
@@ -108,9 +125,13 @@ class DownloadService : Service() {
     }
 
     private fun finished(d: Downloads.Dl, ok: Boolean, msg: String) {
-        nm.notify(FG_ID + d.id.toInt(), NotificationCompat.Builder(this, CH)
+        val b = NotificationCompat.Builder(this, if (Build.VERSION.SDK_INT >= 26) CH_DONE else CH)
             .setSmallIcon(if (ok) android.R.drawable.stat_sys_download_done else android.R.drawable.stat_notify_error)
-            .setContentTitle(d.title).setContentText(msg).setContentIntent(openApp()).setAutoCancel(true).build())
+            .setContentTitle(d.title).setContentText(msg).setContentIntent(playOrLibrary(d, ok)).setAutoCancel(true)
+            .setDefaults(NotificationCompat.DEFAULT_SOUND or NotificationCompat.DEFAULT_VIBRATE)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+        nm.notify(FG_ID + d.id.toInt(), b.build())
+        main.post { Toast.makeText(this, if (ok) "ดาวน์โหลดเสร็จแล้ว" else msg, Toast.LENGTH_LONG).show() }
     }
 
     private suspend fun run(d0: Downloads.Dl) {
@@ -138,9 +159,13 @@ class DownloadService : Service() {
                         fetch(u, f, sizes[i]) { got -> report(d0, base + got, total) }
                         base += sizes[i]
                     }
-                    // merge / remux into the final file
-                    Downloads.update(d0.id) { put("status", Downloads.MERGING); put("done_bytes", total) }
-                    progressNotif(d0, total, total, merging = true)
+                    // merge / remux into the final file (audio-only is a copy, no mux)
+                    if (!audioOnly) {
+                        Downloads.update(d0.id) { put("status", Downloads.MERGING); put("done_bytes", total) }
+                        progressNotif(d0, total, total, merging = true)
+                    } else {
+                        Downloads.update(d0.id) { put("done_bytes", total) }
+                    }
                     val ext = if (audioOnly) "m4a" else "mp4"
                     // same name on retry: overwrite this download's own partial file instead of making "(2)"
                     val nameBase = DeviceSave.safeName(d0.title) + (if (audioOnly) "" else " (${d0.height}p)")
@@ -151,22 +176,23 @@ class DownloadService : Service() {
                     out.delete()
                     Downloads.update(d0.id) { put("file", out.path) }
                     val inputs = jobs.map { it.second }
-                    val muxOk = runCatching { Downloads.mux(inputs, out) }.isSuccess
-                    if (!muxOk) {
-                        out.delete()
-                        if (inputs.size == 1) inputs[0].copyTo(out, overwrite = true) else throw IllegalStateException("รวมวิดีโอกับเสียงไม่สำเร็จ")
-                    }
+                    val size = Downloads.writeOutput(audioOnly, inputs, out, total)
                     inputs.forEach { it.delete() }
-                    val size = out.length()
                     var stored = out.path
+                    var extra = ""
                     if (Prefs.saveToDevice) {
                         val publicTaken = DeviceSave.takenNames(ctx, audioOnly)
                         val fileName = DeviceSave.displayName(d0.title, audioOnly, d0.height, publicTaken)
                         val uri = DeviceSave.publishNamed(ctx, out, DeviceSave.Meta(d0.title, d0.channel, audioOnly, d0.durationSec * 1000, publicTaken), fileName)
                         if (uri != null) { out.delete(); stored = uri.toString() }
+                        else {
+                            extra = " แต่บันทึกลง${DeviceSave.folderLabel(audioOnly)}ไม่ได้ ไฟล์อยู่ในแอป"
+                            Log.e(DlLogic.LOG, "publish failed id=${d0.id} name=$fileName")
+                        }
                     }
                     Downloads.update(d0.id) { put("status", Downloads.DONE); put("file", stored); put("total_bytes", size); put("done_bytes", size); put("error", null as String?) }
-                    finished(d0, true, "ดาวน์โหลดเสร็จแล้ว · ${d0.quality} · ${Downloads.mb(size)}")
+                    Log.d(DlLogic.LOG, "done id=${d0.id} size=$size stored=$stored")
+                    finished(d0, true, "ดาวน์โหลดเสร็จแล้ว · ${d0.quality} · ${Downloads.mb(size)}$extra")
                     return
                 } catch (e: CancellationException) { throw e
                 } catch (e: Throwable) {
@@ -181,10 +207,8 @@ class DownloadService : Service() {
                 else { Downloads.setStatus(d0.id, Downloads.PAUSED); main.post { showPaused(d0.id) } }
             }
         } catch (e: Throwable) {
-            val msg = when (e) {
-                is java.io.IOException -> "การเชื่อมต่อขัดข้อง"
-                else -> e.message?.takeIf { it.isNotBlank() && it.any { c -> c in '\u0E00'..'\u0E7F' } } ?: "ดาวน์โหลดไม่สำเร็จ"
-            }
+            android.util.Log.e(DlLogic.LOG, "download failed id=${d0.id}", e)
+            val msg = DlLogic.failMessage(e)
             Downloads.setStatus(d0.id, Downloads.FAILED, msg)
             finished(d0, false, "ดาวน์โหลดไม่สำเร็จ: $msg")
         }

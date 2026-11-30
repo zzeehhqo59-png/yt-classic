@@ -46,6 +46,7 @@ class MainActivity : YtActivity() {
         if (savedInstanceState == null) show(R.id.nav_home)
         else applyChrome(nav.selectedItemId)
         handleTab(intent)
+        handlePlayDownload(intent)
         WatchNav.consumeIntent(this, intent)
         lifecycleScope.launch {
             val n = Subs.importOldAppOnce(applicationContext)
@@ -58,11 +59,21 @@ class MainActivity : YtActivity() {
         applyShortsTab(findViewById(R.id.bottomNav))
     }
 
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handleTab(intent); WatchNav.consumeIntent(this, intent) }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handleTab(intent); handlePlayDownload(intent); WatchNav.consumeIntent(this, intent) }
 
     private fun applyShortsTab(nav: BottomNavigationView) {
         nav.menu.findItem(R.id.nav_shorts)?.isVisible = Prefs.showShortsTab
         if (!Prefs.showShortsTab && nav.selectedItemId == R.id.nav_shorts) nav.selectedItemId = R.id.nav_home
+    }
+
+    /** Done-notification tap plays the file; failures land on การดาวน์โหลด. */
+    private fun handlePlayDownload(i: Intent?) {
+        val id = i?.getLongExtra("playDownloadId", -1L) ?: -1L
+        if (id <= 0L) return
+        i?.removeExtra("playDownloadId")
+        val d = Downloads.get(id)
+        if (d == null) { Toast.makeText(this, "ไม่พบรายการดาวน์โหลด", Toast.LENGTH_SHORT).show(); return }
+        openDownloaded(d)
     }
 
     /** Download notifications open คลังวิดีโอ. ShortsActivity bottom nav switches tabs the same way. */
@@ -122,7 +133,11 @@ class MainActivity : YtActivity() {
 
 /** Play a finished download offline in the app player. */
 fun android.content.Context.openDownloaded(d: Downloads.Dl) {
-    if (!DeviceSave.exists(this, d.file)) { Toast.makeText(this, "ไม่พบไฟล์ที่ดาวน์โหลดไว้ (อาจถูกลบไปแล้ว)", Toast.LENGTH_SHORT).show(); return }
+    val size = DeviceSave.sizeOf(this, d.file)
+    if (size < 0L || DlLogic.isTiny(size) || DlLogic.needsRedownload(d.status, d.total, d.error)) {
+        Toast.makeText(this, "ไฟล์ไม่สมบูรณ์ หรือไม่พบไฟล์ที่ดาวน์โหลดไว้", Toast.LENGTH_SHORT).show()
+        return
+    }
     val uri = DeviceSave.playUri(d.file) ?: return
     WatchNav.open(this, d.video(), uri = uri)
 }

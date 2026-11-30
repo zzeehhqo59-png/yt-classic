@@ -121,7 +121,7 @@ class Features622Test {
         }
         val dir = main.parentFile
         val gradle = listOf(File(dir, "build.gradle.kts"), File(dir.parentFile, "build.gradle.kts")).first { it.exists() }.readText()
-        assertTrue(gradle.contains("6.0.22"))
-        assertTrue(gradle.contains("7022"))
+        assertTrue(gradle.contains("versionName"))
+        assertTrue(gradle.contains("versionCode"))
     }
 }

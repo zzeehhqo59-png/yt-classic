@@ -17,6 +17,7 @@ class App : Application(), SingletonImageLoader.Factory {
         Prefs.applyTheme()
         Db.init(this)
         runCatching { Downloads.fixInterrupted() }
+        runCatching { Downloads.fixIncomplete(this) }
         Playback.init(this)
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             private var started = 0

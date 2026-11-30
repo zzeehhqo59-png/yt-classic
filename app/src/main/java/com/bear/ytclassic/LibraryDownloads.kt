@@ -31,7 +31,9 @@ class LibraryDownloads(private val ctx: Context, private val box: LinearLayout) 
             val cur = nv.tag as? Downloads.Dl ?: return@setOnClickListener
             when (cur.status) {
                 Downloads.DONE -> ctx.openDownloaded(cur)
-                Downloads.PAUSED, Downloads.FAILED -> DownloadService.send(ctx, DownloadService.ACTION_START, cur.id)
+                Downloads.PAUSED -> DownloadService.send(ctx, DownloadService.ACTION_START, cur.id)
+                Downloads.FAILED -> if (DlLogic.needsRedownload(cur.status, cur.total, cur.error)) Downloads.resetAndStart(ctx, cur.id)
+                    else DownloadService.send(ctx, DownloadService.ACTION_START, cur.id)
                 else -> menu(nv, cur)
             }
         }
@@ -55,7 +57,9 @@ class LibraryDownloads(private val ctx: Context, private val box: LinearLayout) 
             Downloads.RUNNING -> "กำลังดาวน์โหลด ${d.percent}% · ${Downloads.mb(d.done)} / ${Downloads.mb(d.total)}"
             Downloads.MERGING -> "กำลังรวมวิดีโอและเสียง…"
             Downloads.PAUSED -> "หยุดชั่วคราว ${d.percent}% · แตะเพื่อดาวน์โหลดต่อ"
-            Downloads.FAILED -> "ดาวน์โหลดไม่สำเร็จ: ${d.error ?: ""} · แตะเพื่อลองใหม่"
+            Downloads.FAILED -> if (DlLogic.needsRedownload(d.status, d.total, d.error))
+                "ไฟล์ไม่สมบูรณ์ · แตะเพื่อดาวน์โหลดใหม่"
+                else "ดาวน์โหลดไม่สำเร็จ: ${d.error ?: ""} · แตะเพื่อลองใหม่"
             else -> "ดาวน์โหลดแล้ว · ${d.quality} · ${Downloads.mb(d.total)} · ดูได้แบบออฟไลน์"
         }
     }
@@ -68,7 +72,9 @@ class LibraryDownloads(private val ctx: Context, private val box: LinearLayout) 
             Downloads.DONE -> add("เล่น") { ctx.openDownloaded(d) }
             Downloads.RUNNING, Downloads.QUEUED -> add("หยุดชั่วคราว") { DownloadService.send(ctx, DownloadService.ACTION_PAUSE, d.id) }
             Downloads.PAUSED -> add("ดาวน์โหลดต่อ") { DownloadService.send(ctx, DownloadService.ACTION_START, d.id) }
-            Downloads.FAILED -> add("ลองอีกครั้ง") { DownloadService.send(ctx, DownloadService.ACTION_START, d.id) }
+            Downloads.FAILED -> if (DlLogic.needsRedownload(d.status, d.total, d.error))
+                add("ดาวน์โหลดใหม่") { Downloads.resetAndStart(ctx, d.id) }
+                else add("ลองอีกครั้ง") { DownloadService.send(ctx, DownloadService.ACTION_START, d.id) }
         }
         if (DeviceSave.canExport(d.status, d.file)) add("บันทึกลงเครื่อง") { DeviceSave.exportFromMenu(ctx, d) }
         if (d.status == Downloads.DONE) add("ลบไฟล์ที่ดาวน์โหลด") {

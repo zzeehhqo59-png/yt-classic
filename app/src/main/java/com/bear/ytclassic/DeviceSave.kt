@@ -66,11 +66,17 @@ object DeviceSave {
         else -> Uri.fromFile(File(stored))
     }
 
-    fun exists(c: Context, stored: String?): Boolean {
-        if (stored.isNullOrBlank()) return false
+    fun exists(c: Context, stored: String?): Boolean = sizeOf(c, stored) >= 0L
+
+    /** Byte length, or -1 if missing / unreadable. */
+    fun sizeOf(c: Context, stored: String?): Long {
+        if (stored.isNullOrBlank()) return -1L
         return if (isPublic(stored)) {
-            runCatching { c.contentResolver.openFileDescriptor(Uri.parse(stored), "r")?.use { true } ?: false }.getOrDefault(false)
-        } else File(stored).exists()
+            runCatching { c.contentResolver.openFileDescriptor(Uri.parse(stored), "r")?.use { it.statSize } }.getOrNull() ?: -1L
+        } else {
+            val f = File(stored)
+            if (f.exists()) f.length() else -1L
+        }
     }
 
     fun removeStored(c: Context, stored: String?) {

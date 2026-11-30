@@ -90,7 +90,7 @@ fun Context.videoActionSheet(v: VideoItem, download: () -> Unit) = sheet { box, 
         box.sheetRow(R.drawable.ic_queue, "คิว", PlayQueue.snapshot.header()) { dlg.dismiss(); openQueueSheet() }
     }
     box.sheetRow(R.drawable.ic_bookmark_border, "บันทึก") { dlg.dismiss(); saveToPlaylist(v) }
-    if (!v.live && !v.upcoming) box.sheetRow(R.drawable.ic_download, "ดาวน์โหลด") { dlg.dismiss(); download() }
+    box.sheetRow(R.drawable.ic_download, "ดาวน์โหลด") { dlg.dismiss(); download() }
     box.sheetRow(R.drawable.ic_share, "แชร์") { dlg.dismiss(); shareUrl(v.url) }
 }
 

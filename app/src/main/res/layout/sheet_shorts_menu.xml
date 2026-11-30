@@ -113,7 +113,30 @@
         android:src="@drawable/ic_chevron_right"
         android:importantForAccessibility="no"/>
   </LinearLayout>
-  <LinearLayout
+    <LinearLayout
+      android:id="@+id/menuDownload"
+      android:layout_width="match_parent"
+      android:layout_height="52dp"
+      android:gravity="center_vertical"
+      android:paddingStart="16dp"
+      android:paddingEnd="12dp"
+      android:background="?attr/selectableItemBackground">
+    <ImageView
+        android:layout_width="24dp"
+        android:layout_height="24dp"
+        android:src="@drawable/ic_download"
+        android:tint="#FFFFFFFF"
+        android:importantForAccessibility="no"/>
+    <TextView
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_marginStart="20dp"
+        android:text="ดาวน์โหลด"
+        android:textColor="#FFFFFFFF"
+        android:textSize="16sp"/>
+  </LinearLayout>
+<LinearLayout
       android:id="@+id/menuHide"
       android:layout_width="match_parent"
       android:layout_height="52dp"

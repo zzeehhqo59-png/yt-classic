@@ -94,6 +94,7 @@ class WatchLayer private constructor(private val a: AppCompatActivity, private v
         onComments = { openComments() },
         onShare = { a.shareUrl(item.url) },
         onSave = { a.saveToPlaylist(item) },
+        onDownload = { Downloads.start(a, item, Playback.state.value.info?.takeIf { it.url == item.url }) },
         currentRating = { Likes.state(item.url) },
         onRate = { rate(it) },
         onCommentsChanged = { t, p, av -> if (::ctl.isInitialized) ctl.updateLandComments(t, p, av) },
@@ -133,7 +134,7 @@ class WatchLayer private constructor(private val a: AppCompatActivity, private v
         root.padForSystemBars { !isLandscape() && !inPip }
         list.layoutManager = LinearLayoutManager(a)
         list.adapter = ConcatAdapter(header, related)
-        root.findViewById<View>(R.id.btnPlayerRetry).setOnClickListener { Playback.retry() }
+        root.findViewById<View>(R.id.btnPlayerRetry).setOnClickListener { onPlayerRetry() }
         queueUi = WatchQueueUi(a, root, list, playerBox, related).also { it.setup() }
         shrink = WatchMinimize(
             root, rootBg, playerBox, list, a.resources.displayMetrics.density,
@@ -167,6 +168,11 @@ class WatchLayer private constructor(private val a: AppCompatActivity, private v
         a.lifecycleScope.launch {
             a.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 Playback.state.collect { render(it) }
+            }
+        }
+        a.lifecycleScope.launch {
+            a.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                Downloads.changes.collect { header.notifyItemChanged(0) }
             }
         }
         applyLayout(a.resources.configuration)
@@ -255,6 +261,9 @@ class WatchLayer private constructor(private val a: AppCompatActivity, private v
         updateSpinner()
         errorBox.visibility = if (st.error != null) View.VISIBLE else View.GONE
         playerError.text = st.error
+        val retryBtn = root.findViewById<android.widget.TextView>(R.id.btnPlayerRetry)
+        val corrupt = Playback.offline && st.error != null
+        retryBtn.text = if (corrupt) "ดาวน์โหลดใหม่" else "ลองอีกครั้ง"
         stateBlocking = st.loading || st.error != null
         updateMinimizeButton()
         updatePipParams()
@@ -270,6 +279,10 @@ class WatchLayer private constructor(private val a: AppCompatActivity, private v
 
     private fun openComments() = comments.open(boundInfo?.url, playerBox.bottom + root.paddingTop)
     private fun moreSheet() = a.videoActionSheet(item) { Downloads.start(a, item, Playback.state.value.info?.takeIf { it.url == item.url }) }
+    private fun onPlayerRetry() {
+        if (Playback.offline && Playback.state.value.error != null) Downloads.redownloadUrl(a, item.url, item)
+        else Playback.retry()
+    }
     private fun updateMinimizeButton() {
         btnMinimize.visibility = if ((ctl.shown || stateBlocking) && !isLandscape() && !inPip) View.VISIBLE else View.GONE
     }

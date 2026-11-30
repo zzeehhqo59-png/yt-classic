@@ -1,14 +1,20 @@
 package com.bear.ytclassic
 
+import android.app.Activity
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaMuxer
+import android.os.Build
 import android.os.Environment
+import android.util.Log
 import android.widget.Toast
 import java.nio.ByteBuffer
 import androidx.appcompat.app.AlertDialog
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.MainScope
@@ -37,9 +43,16 @@ object Downloads {
             views = -1, age = "", live = false, upcoming = false, members = false, scheduledEpochMs = 0)
     }
 
-    /** Bumped on every change so lists can refresh. */
     val changes = MutableStateFlow(0L)
-    private fun bump() { changes.value = changes.value + 1 }
+    private var badges: Map<String, String> = emptyMap()
+    private fun bump() {
+        badges = all().mapNotNull { d -> DlLogic.badge(d.status, d.total)?.let { d.url to it } }
+            .reversed().toMap() // first (newest) wins, then older fills gaps; prefer "ดาวน์โหลดแล้ว"
+        val done = all().filter { it.status == DONE && !DlLogic.isTiny(it.total) }.associate { it.url to "ดาวน์โหลดแล้ว" }
+        badges = badges + done
+        changes.value = changes.value + 1
+    }
+    fun badgeFor(url: String) = badges[url]
 
     fun dir(c: Context): File = File(c.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: File(c.filesDir, "downloads"), "YT Classic").apply { mkdirs() }
     fun tmpDir(c: Context): File = File(dir(c), ".tmp").apply { mkdirs() }
@@ -52,6 +65,7 @@ object Downloads {
     fun get(id: Long): Dl? = Db.r.rawQuery("SELECT $COLS FROM downloads WHERE id=?", arrayOf("$id")).use { c -> if (c.moveToFirst()) read(c) else null }
     fun next(): Dl? = Db.r.rawQuery("SELECT $COLS FROM downloads WHERE status=$QUEUED ORDER BY id LIMIT 1", null).use { c -> if (c.moveToFirst()) read(c) else null }
     fun active(): Int = Db.r.rawQuery("SELECT COUNT(*) FROM downloads WHERE status IN ($QUEUED,$RUNNING,$MERGING)", null).use { it.moveToFirst(); it.getInt(0) }
+    fun rows(): List<DlLogic.Row> = all().map { DlLogic.Row(it.id, it.url, it.audioOnly, it.height, it.status, it.total) }
 
     fun add(v: VideoItem, audioOnly: Boolean, height: Int): Long {
         val id = Db.w.insert("downloads", null, ContentValues().apply {
@@ -68,23 +82,35 @@ object Downloads {
 
     fun parts(c: Context, id: Long) = listOf(File(tmpDir(c), "$id.v.part"), File(tmpDir(c), "$id.a.part"))
 
-    /** Removes the entry and its files (finished file too). */
     fun delete(c: Context, id: Long) {
         get(id)?.file?.let { DeviceSave.removeStored(c, it) }
         parts(c, id).forEach { it.delete() }
         Db.w.delete("downloads", "id=?", arrayOf("$id")); bump()
     }
 
-    /** Recover rows left by a killed process: downloading -> paused, merging -> failed (tap to retry, or delete). */
     fun fixInterrupted() {
         Db.w.execSQL("UPDATE downloads SET status=$PAUSED WHERE status=$RUNNING")
         Db.w.execSQL("UPDATE downloads SET status=$FAILED, error='การรวมไฟล์ถูกขัดจังหวะ' WHERE status=$MERGING")
         bump()
     }
 
+    /** Mark already-DONE rows whose stored size is tiny or whose file is gone as needing a re-download. */
+    fun fixIncomplete(c: Context) {
+        var n = 0
+        all().filter { it.status == DONE }.forEach { d ->
+            val disk = DeviceSave.sizeOf(c, d.file)
+            val bytes = if (disk >= 0) disk else d.total
+            val missing = d.file.isNullOrBlank() || !DeviceSave.exists(c, d.file)
+            if (missing || DlLogic.isTiny(bytes)) {
+                update(d.id, notify = false) { put("status", FAILED); put("error", "ไฟล์ไม่สมบูรณ์"); if (disk >= 0) put("total_bytes", disk) }
+                n++
+            }
+        }
+        if (n > 0) { Log.d(DlLogic.LOG, "fixIncomplete marked $n"); bump() }
+    }
+
     fun mb(b: Long) = if (b <= 0) "0 MB" else String.format(java.util.Locale.US, "%.1f MB", b / 1048576.0)
 
-    // ---- choosing streams ----
     private fun prog(s: org.schabi.newpipe.extractor.stream.Stream) = s.isUrl && s.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP
     private fun h(v: VideoStream) = QualityLabel.pixels(v.width, v.height).takeIf { it > 0 } ?: v.resolution.filter { it.isDigit() }.take(4).toIntOrNull() ?: 0
 
@@ -96,7 +122,6 @@ object Downloads {
     private fun muxed(info: StreamInfo) = info.videoStreams.filter { prog(it) && it.format == MediaFormat.MPEG_4 }
     private fun videoOnly(info: StreamInfo) = info.videoOnlyStreams.filter { prog(it) && it.format == MediaFormat.MPEG_4 && (it.codec ?: "").startsWith("avc") && h(it) > 0 }
 
-    /** (video, audio-or-null) to fetch for [height]: a ready-made mp4 when one has that height, else video-only + m4a to merge. */
     fun pick(info: StreamInfo, height: Int): Pair<VideoStream, AudioStream?>? {
         muxed(info).filter { h(it) == height }.firstOrNull()?.let { return it to null }
         val a = bestAudio(info)
@@ -117,11 +142,18 @@ object Downloads {
             listOfNotNull(audio?.let { Option("เสียงอย่างเดียว (m4a)" + (it.itagItem?.contentLength?.takeIf { s -> s > 0 }?.let { s -> " · ${mb(s)}" } ?: ""), 0, true) })
     }
 
-    // ---- merging (MediaMuxer) ----
-    /** Copies the tracks of [inputs] (fragmented mp4 / m4a from YouTube) into one regular mp4 / m4a, interleaved by time. */
+    fun emptyOptionsMessage(info: StreamInfo): String {
+        val streams = info.videoStreams + info.videoOnlyStreams + info.audioStreams
+        val hasProg = streams.any { prog(it) }
+        val hasOther = streams.any { it.isUrl && it.deliveryMethod != DeliveryMethod.PROGRESSIVE_HTTP }
+        return DlLogic.emptyOptionsMessage(hasProg, hasOther)
+    }
+
+    /** Remux fragmented YouTube mp4/m4a into a regular file. Throws if no samples were written. */
     fun mux(inputs: List<File>, out: File) {
         val muxer = MediaMuxer(out.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         val exs = inputs.map { f -> MediaExtractor().apply { setDataSource(f.path) } }
+        var samples = 0
         try {
             val tracks = exs.map { ex ->
                 val t = (0 until ex.trackCount).first { val m = ex.getTrackFormat(it).getString(android.media.MediaFormat.KEY_MIME).orEmpty(); m.startsWith("video/") || m.startsWith("audio/") }
@@ -129,7 +161,6 @@ object Downloads {
                 muxer.addTrack(ex.getTrackFormat(t))
             }
             muxer.start()
-            // direct buffer: with a heap buffer the framework copies the whole array through JNI for every sample (very slow)
             val buf = ByteBuffer.allocateDirect(4 * 1024 * 1024)
             val info = MediaCodec.BufferInfo()
             val ended = BooleanArray(exs.size)
@@ -144,21 +175,92 @@ object Downloads {
                 val key = (ex.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0
                 info.set(0, n, ex.sampleTime, if (key) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
                 muxer.writeSampleData(tracks[pickI], buf, info)
+                samples++
                 ex.advance()
             }
-            muxer.stop()
+            Log.d(DlLogic.LOG, "mux samples=$samples in=${inputs.joinToString { it.length().toString() }}")
+            runCatching { muxer.stop() }
+            if (samples == 0) throw IllegalStateException("รวมวิดีโอกับเสียงไม่สำเร็จ")
         } finally {
             exs.forEach { runCatching { it.release() } }
             runCatching { muxer.release() }
         }
     }
 
-    // ---- UI entry point ----
-    /** Download button / ⋮ menu: pick quality (or use the defaults from Settings) and queue it. */
+    /**
+     * Write the final file from [inputs]. Audio-only keeps the .a.part as-is (no MediaMuxer).
+     * Throws [IllegalStateException] "ไฟล์ไม่สมบูรณ์" without deleting the parts.
+     */
+    fun writeOutput(audioOnly: Boolean, inputs: List<File>, out: File, expected: Long): Long {
+        out.delete()
+        if (DlLogic.skipMux(audioOnly) && inputs.isNotEmpty()) {
+            Log.d(DlLogic.LOG, "audio-only copy part=${inputs[0].length()} expected=$expected")
+            inputs[0].copyTo(out, overwrite = true)
+        } else {
+            val muxOk = runCatching { mux(inputs, out) }.onFailure { Log.e(DlLogic.LOG, "mux failed", it) }.isSuccess
+            if (!muxOk) {
+                out.delete()
+                if (inputs.size == 1) inputs[0].copyTo(out, overwrite = true)
+                else throw IllegalStateException("รวมวิดีโอกับเสียงไม่สำเร็จ")
+            }
+        }
+        var size = out.length()
+        val part = inputs.maxByOrNull { it.length() }
+        if (part != null && DlLogic.shouldCopyPart(size, part.length(), expected)) {
+            Log.d(DlLogic.LOG, "completeness fallback part=${part.length()} out=$size expected=$expected")
+            part.copyTo(out, overwrite = true)
+            size = out.length()
+        }
+        Log.d(DlLogic.LOG, "output size=$size expected=$expected audioOnly=$audioOnly")
+        if (!DlLogic.isComplete(size, expected)) {
+            Log.e(DlLogic.LOG, "incomplete output size=$size expected=$expected")
+            throw IllegalStateException("ไฟล์ไม่สมบูรณ์")
+        }
+        return size
+    }
+
+    fun markIncomplete(url: String) {
+        all().filter { it.url == url && it.status == DONE }.forEach { d ->
+            update(d.id, notify = false) { put("status", FAILED); put("error", "ไฟล์ไม่สมบูรณ์") }
+        }
+        bump()
+    }
+
+    fun resetAndStart(c: Context, id: Long) {
+        val d = get(id) ?: return
+        d.file?.let { DeviceSave.removeStored(c, it) }
+        parts(c, id).forEach { it.delete() }
+        update(id) { put("status", QUEUED); put("file", null as String?); put("error", null as String?); put("done_bytes", 0L); put("total_bytes", 0L) }
+        DownloadService.send(c, DownloadService.ACTION_START, id)
+        Toast.makeText(c, "เริ่มดาวน์โหลดใหม่แล้ว ดูได้ที่ แท็บคุณ > การดาวน์โหลด", Toast.LENGTH_SHORT).show()
+    }
+
+    fun redownloadUrl(c: Context, url: String, fallback: VideoItem? = null) {
+        val d = all().firstOrNull { it.url == url && (it.status == DONE || it.status == FAILED) }
+        if (d != null) resetAndStart(c, d.id)
+        else if (fallback != null) start(c, fallback)
+    }
+
+    fun openLibrary(c: Context) {
+        val i = Intent(c, MainActivity::class.java).putExtra("tab", "library").addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        if (c !is Activity) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        c.startActivity(i)
+    }
+
+    fun askNotificationPermission(c: Context) {
+        if (Build.VERSION.SDK_INT < 33) return
+        val a = c as? Activity ?: return
+        if (ContextCompat.checkSelfPermission(a, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+        a.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 2)
+    }
+
     fun start(c: Context, v: VideoItem, known: StreamInfo? = null) {
-        if (v.kind != 0 || v.live) { Toast.makeText(c, "ดาวน์โหลดได้เฉพาะวิดีโอทั่วไป (ไม่รวมไลฟ์สด)", Toast.LENGTH_SHORT).show(); return }
+        DlLogic.gateReason(v.kind, v.live, v.upcoming, v.members, v.paid)?.let {
+            Toast.makeText(c, it, Toast.LENGTH_LONG).show(); return
+        }
+        askNotificationPermission(c)
         if (Prefs.saveToDevice && DeviceSave.needsLegacyWrite() && !DeviceSave.hasLegacyWrite(c)) {
-            (c as? android.app.Activity)?.let { DeviceSave.requestLegacyWrite(it) }
+            (c as? Activity)?.let { DeviceSave.requestLegacyWrite(it) }
         }
         val wait = if (known == null) AlertDialog.Builder(c).setMessage("กำลังโหลดตัวเลือกการดาวน์โหลด…").setCancelable(true).show() else null
         val launcher: CoroutineScope = (c as? androidx.lifecycle.LifecycleOwner)?.lifecycleScope ?: MainScope()
@@ -167,23 +269,42 @@ object Downloads {
             if (wait != null) { if (!wait.isShowing) return@launch; wait.dismiss() }
             if (info == null) { Toast.makeText(c, "โหลดข้อมูลวิดีโอไม่ได้ ลองอีกครั้ง", Toast.LENGTH_SHORT).show(); return@launch }
             val opts = options(info)
-            if (opts.isEmpty()) { Toast.makeText(c, "วิดีโอนี้ดาวน์โหลดไม่ได้", Toast.LENGTH_SHORT).show(); return@launch }
+            if (opts.isEmpty()) { Toast.makeText(c, emptyOptionsMessage(info), Toast.LENGTH_LONG).show(); return@launch }
             val item = v.copy(title = info.name.ifBlank { v.title }, channel = info.uploaderName ?: v.channel,
                 thumb = v.thumb ?: info.thumbnails.pick(360), durationSec = if (info.duration > 0) info.duration else v.durationSec)
             val videos = opts.filter { !it.audio }
             val def = if (Prefs.dlAudioOnly) opts.indexOfFirst { it.audio }.takeIf { it >= 0 } ?: 0
                 else (if (Prefs.dlQuality == 0) 0 else videos.indexOfFirst { it.height <= Prefs.dlQuality }.takeIf { it >= 0 } ?: (videos.size - 1).coerceAtLeast(0))
-            fun go(o: Option) {
-                val id = add(item, o.audio, o.height)
-                DownloadService.send(c, DownloadService.ACTION_START, id)
-                Toast.makeText(c, "เริ่มดาวน์โหลดแล้ว ดูได้ที่ แท็บคุณ > การดาวน์โหลด", Toast.LENGTH_SHORT).show()
-            }
+            fun go(o: Option) = queueOption(c, item, o)
             if (!Prefs.dlAsk) { go(opts[def]); return@launch }
             var choice = def
             AlertDialog.Builder(c).setTitle("ดาวน์โหลด")
                 .setSingleChoiceItems(opts.map { it.label }.toTypedArray(), def) { _, w -> choice = w }
                 .setPositiveButton("ดาวน์โหลด") { _, _ -> go(opts[choice]) }
                 .setNegativeButton("ยกเลิก", null).show()
+        }
+    }
+
+    private fun queueOption(c: Context, item: VideoItem, o: Option) {
+        val hit = DlLogic.dup(item.url, o.audio, o.height, rows())
+        when (hit.kind) {
+            DlLogic.Dup.Done -> {
+                AlertDialog.Builder(c).setMessage("ดาวน์โหลดวิดีโอนี้ไว้แล้ว")
+                    .setPositiveButton("เล่นไฟล์ที่ดาวน์โหลดแล้ว") { _, _ -> get(hit.id)?.let { c.openDownloaded(it) } }
+                    .setNeutralButton("ดาวน์โหลดอีกครั้ง") { _, _ -> resetAndStart(c, hit.id) }
+                    .setNegativeButton("ยกเลิก", null).show()
+            }
+            DlLogic.Dup.Busy -> {
+                AlertDialog.Builder(c).setMessage("กำลังดาวน์โหลดอยู่")
+                    .setPositiveButton("ไปที่การดาวน์โหลด") { _, _ -> openLibrary(c) }
+                    .setNegativeButton("ยกเลิก", null).show()
+            }
+            DlLogic.Dup.FailedSame -> resetAndStart(c, hit.id)
+            DlLogic.Dup.None -> {
+                val id = add(item, o.audio, o.height)
+                DownloadService.send(c, DownloadService.ACTION_START, id)
+                Toast.makeText(c, "เริ่มดาวน์โหลดแล้ว ดูได้ที่ แท็บคุณ > การดาวน์โหลด", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 }

@@ -196,7 +196,7 @@ class WatchQueueUi(
     }
 
     private fun applyFab() {
-        val show = PlayQueue.active && !land && !inPip && collapse <= 0.05f && panel.visibility != View.VISIBLE
+        val show = PlayQueue.shouldShowFab() && !land && !inPip && collapse <= 0.05f && panel.visibility != View.VISIBLE
         fab.visibility = if (show) View.VISIBLE else View.GONE
         if (show) fab.alpha = 1f
     }

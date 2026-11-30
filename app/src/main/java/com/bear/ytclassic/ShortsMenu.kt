@@ -29,6 +29,10 @@ object ShortsMenu {
             dlg.dismiss()
             showDescription(c, item, meta?.description ?: "")
         }
+        v.findViewById<View>(R.id.menuDownload).setOnClickListener {
+            dlg.dismiss()
+            Downloads.start(c, item)
+        }
         v.findViewById<View>(R.id.menuClear).setOnClickListener {
             dlg.dismiss()
             actions.hideUi()

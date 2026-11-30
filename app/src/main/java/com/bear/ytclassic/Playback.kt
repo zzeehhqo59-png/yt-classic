@@ -87,7 +87,17 @@ object Playback {
                 p.addListener(object : Player.Listener {
                     override fun onPlayerError(error: PlaybackException) {
                         savePosition()
-                        if (offline) { _state.value = _state.value.copy(loading = false, error = "เล่นไฟล์ที่ดาวน์โหลดไว้ไม่ได้\n(ไฟล์อาจถูกลบหรือเสียหาย)"); return }
+                        if (offline) {
+                            val it = _state.value.item
+                            it?.url?.let { u -> runCatching { Downloads.markIncomplete(u) } }
+                            if (it != null && isOnline()) {
+                                android.util.Log.d(DlLogic.LOG, "offline file failed, falling back to stream ${it.url}")
+                                handler.post { open(it) }
+                                return
+                            }
+                            _state.value = _state.value.copy(loading = false, error = "เล่นไฟล์ที่ดาวน์โหลดไว้ไม่ได้\n(ไฟล์อาจถูกลบหรือเสียหาย)")
+                            return
+                        }
                         if (StreamRecovery.shouldRetry(error.errorCode, retries, offline) && _state.value.item != null) {
                             retries++
                             lastRetryAt = System.currentTimeMillis()
@@ -329,8 +339,22 @@ object Playback {
     }
 
     fun retry() {
+        val it = _state.value.item ?: return
+        if (offline && isOnline()) { open(it); return }
         val u = offlineUri
-        _state.value.item?.let { if (offline && u != null) openFile(it, u) else { _state.value = _state.value.copy(error = "x"); open(it) } }
+        if (offline && u != null) openFile(it, u) else { _state.value = _state.value.copy(error = "x"); open(it) }
+    }
+
+    fun isOnline(): Boolean {
+        val cm = app.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        return if (android.os.Build.VERSION.SDK_INT >= 23) {
+            val n = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(n) ?: return false
+            caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        } else {
+            @Suppress("DEPRECATION")
+            cm.activeNetworkInfo?.isConnected == true
+        }
     }
 
     /** Play a downloaded file (คลังวิดีโอ > การดาวน์โหลด) with the same player, offline. */

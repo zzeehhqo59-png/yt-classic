@@ -170,9 +170,13 @@ object PlayQueue {
         items.clear()
         items.add(cur)
         index = 0
+        sessionTitle = null
         rebuildWalk(pinCurrent = true)
         publish()
     }
+
+    /** FAB: only when something is still queued, or a named playlist session is active. */
+    fun shouldShowFab(): Boolean = DlLogic.shouldShowFab(upcoming().size, sessionTitle)
 
     fun clear() {
         items.clear(); index = -1; sessionTitle = null
