@@ -26,23 +26,17 @@ import java.util.Random
  * [hasMore] stays true while related seeds or fill sources can still page.
  */
 object ShortsFeed {
+    @Volatile var lastFail: Throwable? = null
+        internal set
+
+    fun failMessage(): String? = lastFail?.let { Errors.list(it) }
+
     suspend fun create(extraSeeds: List<VideoItem> = emptyList()): Pager = withContext(Dispatchers.IO) {
-        val seen = ShortsMixer.seenSet(ShortsSeen.snapshot(), historyUrls())
+        // Keep this cheap: extractor setup happens in the pager's background pumps
+        // so next() can start waiting immediately.
+        val seen = ShortsMixer.seenSet(ShortsSeen.snapshot(), emptyList())
         extraSeeds.forEach { if (it.url.isNotEmpty()) seen.add(it.url) }
-        val seeds = ShortsDiscover.seedUrls(
-            current = extraSeeds,
-            finished = runCatching { History.finishedShorts() }.getOrDefault(emptyList()),
-            liked = runCatching { Likes.liked().filter { it.isShortClip() } }.getOrDefault(emptyList()),
-            watched = runCatching { History.recentShorts() }.getOrDefault(emptyList()),
-        )
-        val related = RelatedShortsPager(seeds, seen)
-        val fill = ArrayList<Pager>()
-        trendingPager()?.let { fill += it }
-        fill += onlyShorts(Repo.searchPager(ShortsDiscover.HASH_QUERY, "videos"))
-        fill += onlyShorts(Repo.searchPager(ShortsLogic.FALLBACK_QUERY, "videos"))
-        val channels = Subs.all().take(ShortsDiscover.SUB_SOURCE_CAP)
-        val subs = channels.map { Repo.channelTab(it.url, ChannelTabs.SHORTS) }
-        DiscoverShortsPager(related, fill, subs, seen, Random())
+        DiscoverShortsPager(RelatedShortsPager(emptyList(), seen), seen, Random(), extraSeeds)
     }
 
     /** Wraps any pager so only short-form clips are returned (search / mixed lists). */
@@ -59,7 +53,7 @@ object ShortsFeed {
         }
     }
 
-    private fun trendingPager(): Pager? {
+    internal fun trendingPager(): Pager? {
         val kiosks = runCatching { ServiceList.YouTube.kioskList }.getOrNull() ?: return null
         val id = runCatching { kiosks.defaultKioskId }.getOrNull() ?: return null
         return runCatching {
@@ -69,7 +63,7 @@ object ShortsFeed {
         }.getOrNull()
     }
 
-    private fun historyUrls(): Set<String> =
+    internal fun historyUrls(): Set<String> =
         runCatching { History.recent(500).map { it.video.url }.toSet() }.getOrDefault(emptySet())
     fun startDiscoverRelated(pager: Pager) {
         (pager as? DiscoverShortsPager)?.startRelated()
@@ -121,11 +115,12 @@ class RelatedShortsPager(
 /** Fill first (timed), related in the background and drained when ready, plus a small subscription share. */
 class DiscoverShortsPager(
     private val related: RelatedShortsPager,
-    private val fill: List<Pager>,
-    private val subs: List<Pager>,
     private val seen: MutableSet<String>,
     private val random: Random,
+    private val extraSeeds: List<VideoItem> = emptyList(),
 ) : Pager {
+    private val fill = java.util.concurrent.CopyOnWriteArrayList<Pager>()
+    private val subs = java.util.concurrent.CopyOnWriteArrayList<Pager>()
     private val relatedBuf = ArrayDeque<VideoItem>()
     private val fillBuf = ArrayDeque<VideoItem>()
     private val subBuf = ArrayDeque<VideoItem>()
@@ -133,6 +128,7 @@ class DiscoverShortsPager(
     private var relatedJob = SupervisorJob()
     private var relatedScope = CoroutineScope(relatedJob + Dispatchers.IO)
     private var relatedStarted = false
+    private var sourcesDone = false
     private var pages = 0
 
     /** Start fill + related in the background; [next] returns as soon as fill (or ready related) can compose a page. */
@@ -141,19 +137,57 @@ class DiscoverShortsPager(
             relatedJob = SupervisorJob()
             relatedScope = CoroutineScope(relatedJob + Dispatchers.IO)
             relatedStarted = false
+            sourcesDone = false
         }
         if (relatedStarted) return
         relatedStarted = true
+        ShortsFeed.lastFail = null
+        relatedScope.launch { startSources() }
+    }
+
+    private suspend fun startSources() {
+        try {
+        runCatching { ShortsFeed.historyUrls().forEach { seen.add(it) } }
+        val seeds = ShortsDiscover.seedUrls(
+            current = extraSeeds,
+            finished = runCatching { History.finishedShorts() }.getOrDefault(emptyList()),
+            liked = runCatching { Likes.liked().filter { it.isShortClip() } }.getOrDefault(emptyList()),
+            watched = runCatching { History.recentShorts() }.getOrDefault(emptyList()),
+        )
+        seeds.forEach { related.offerSeed(it) }
         pump(relatedBuf) { if (related.hasMore) related.next() else emptyList() }
-        fill.forEach { p -> pump(fillBuf) { if (p.hasMore) p.next() else emptyList() } }
-        subs.forEach { p -> pump(subBuf) { if (p.hasMore) p.next() else emptyList() } }
+        ShortsFeed.trendingPager()?.let { p ->
+            fill += p
+            pump(fillBuf) { if (p.hasMore) p.next() else emptyList() }
+        }
+        for (q in listOf(ShortsDiscover.HASH_QUERY, ShortsLogic.FALLBACK_QUERY)) {
+            val p = runCatching { ShortsFeed.onlyShorts(Repo.searchPager(q, ShortsDiscover.FILL_FILTER)) }.getOrNull() ?: continue
+            fill += p
+            pump(fillBuf) { if (p.hasMore) p.next() else emptyList() }
+        }
+        runCatching {
+            for (ch in Subs.all().take(ShortsDiscover.SUB_SOURCE_CAP)) {
+                val p = Repo.channelTab(ch.url, ChannelTabs.SHORTS)
+                subs += p
+                pump(subBuf) { if (p.hasMore) p.next() else emptyList() }
+            }
+        }
+        } finally {
+            sourcesDone = true
+        }
     }
 
     private fun pump(buf: ArrayDeque<VideoItem>, fetch: suspend () -> List<VideoItem>) {
         relatedScope.launch {
             var emptyStreak = 0
             while (isActive && emptyStreak < ShortsLogic.SEARCH_ATTEMPTS) {
-                val batch = runCatching { fetch() }.getOrDefault(emptyList())
+                val batch = try {
+                    fetch()
+                } catch (e: Throwable) {
+                    ShortsFeed.lastFail = e
+                    ShortsDbg.log("pump fail ${e.javaClass.simpleName}: ${e.message}")
+                    emptyList()
+                }
                 if (batch.isEmpty()) {
                     emptyStreak++
                     continue
@@ -187,7 +221,7 @@ class DiscoverShortsPager(
 
 
     override val hasMore get() =
-        related.hasMore || pending(relatedBuf) || fill.any { it.hasMore } || pending(fillBuf) ||
+        !sourcesDone || related.hasMore || pending(relatedBuf) || fill.any { it.hasMore } || pending(fillBuf) ||
             subs.any { it.hasMore } || pending(subBuf)
 
     override suspend fun next(): List<VideoItem> {
@@ -206,7 +240,7 @@ class DiscoverShortsPager(
             }
             val fillItems = drain(fillBuf)
             val rel = drain(relatedBuf)
-            val subItems = if (pages == 0) emptyList() else drain(subBuf)
+            val subItems = drain(subBuf)
             val hidden = hiddenLists()
             var mixed = ShortsDiscover.compose(rel, fillItems, subItems, seen, hidden.first, hidden.second, random)
             if (mixed.isEmpty() && pages == 0 && (fillItems.isNotEmpty() || rel.isNotEmpty())) {

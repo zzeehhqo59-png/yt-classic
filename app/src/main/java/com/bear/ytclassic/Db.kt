@@ -262,10 +262,20 @@ object Prefs {
     var ccBg: Int
         get() = p.getInt("cc_bg", Captions.BG_SEMI)
         set(v) { p.edit().putInt("cc_bg", v).apply() }
-    /** Caption position: 0 bottom-center, 1 screen-center, 2 right side. */
+    /** Caption position: 0 bottom-left, 1 bottom-center (default), 2 bottom-right. */
     var ccPos: Int
-        get() = p.getInt("cc_pos", Captions.POS_BOTTOM)
-        set(v) { p.edit().putInt("cc_pos", v).apply() }
+        get() {
+            migrateCcPos()
+            return Captions.normalizePos(p.getInt("cc_pos", Captions.POS_CENTER))
+        }
+        set(v) { p.edit().putInt("cc_pos", Captions.normalizePos(v)).putBoolean("cc_pos_bottom", true).apply() }
+    private fun migrateCcPos() {
+        if (p.getBoolean("cc_pos_bottom", false)) return
+        val old = p.getInt("cc_pos", 0)
+        // 6.0.25: 0 bottom-center, 1 mid-screen, 2 right. Mid-screen is removed.
+        val neu = if (old == 2) Captions.POS_RIGHT else Captions.POS_CENTER
+        p.edit().putInt("cc_pos", neu).putBoolean("cc_pos_bottom", true).apply()
+    }
     /** คลังวิดีโอ sort on the คุณ page (LibraryModel.Sort name). */
     var librarySort: String
         get() = p.getString("library_sort", "") ?: ""

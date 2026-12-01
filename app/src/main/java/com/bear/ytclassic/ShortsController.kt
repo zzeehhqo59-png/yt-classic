@@ -48,6 +48,7 @@ class ShortsController(
     private var commentsOpenFlag = false
     private var leftIdle = false
     private var lastPageSelectedAt = 0L
+    private var feedTapAt = 0L
     private val commentsCache = HashMap<String, CommentsInfo>()
 
     init {
@@ -141,7 +142,27 @@ class ShortsController(
 
     fun loadFeed() {
         loadStarted = true
-        showChrome(loading = true, error = null, empty = false)
+        showingSession = false
+        feedTapAt = SystemClock.elapsedRealtime()
+        val hidden = runCatching { HiddenRecs.snapshot() }.getOrNull()
+        val cached = ShortsSaved.visible(
+            ShortsSaved.load(),
+            hidden?.videos?.keys ?: emptySet(),
+            hidden?.channels ?: emptySet(),
+        )
+        if (cached.isNotEmpty()) {
+            ShortsDbg.log("feed cache size=${cached.size}")
+            load(cached, 0, feed)
+            refreshDiscover(append = true)
+        } else {
+            showChrome(loading = true, error = null, empty = false)
+            refreshDiscover(append = false)
+        }
+    }
+
+    /** Fetch a fresh discover page; [append] keeps already-shown (cached) clips on screen. */
+    private fun refreshDiscover(append: Boolean) {
+        moreJob?.cancel()
         scope.launch {
             try {
                 ShortsFeed.releaseDiscover(feed)
@@ -151,14 +172,21 @@ class ShortsController(
                 val first = if (p.hasMore) p.next() else emptyList()
                 ShortsDbg.log("feed first page size=${first.size} took=${SystemClock.elapsedRealtime() - t0}ms")
                 feed = p
-                if (first.isEmpty()) {
-                    if (p.hasMore) {
-                        showChrome(loading = true, error = null, empty = false)
-                        loadMore()
-                    } else showChrome(loading = false, error = null, empty = true)
-                } else load(first, 0, p)
+                val have = adapter.items.map { it.url }.toSet()
+                val fresh = first.filter { it.url.isNotEmpty() && it.url !in have }
+                if (fresh.isNotEmpty()) {
+                    ShortsSaved.save(ShortsSaved.merge(ShortsSaved.load(), fresh + adapter.items))
+                    if (adapter.items.isEmpty()) load(fresh, 0, p)
+                    else {
+                        adapter.append(fresh)
+                        setFeed(p)
+                    }
+                } else if (adapter.items.isEmpty()) {
+                    showChrome(loading = false, error = ShortsFeed.failMessage() ?: ShortsLogic.RETRY_MESSAGE, empty = false)
+                } else setFeed(p)
             } catch (e: Throwable) {
-                showChrome(loading = false, error = Errors.list(e), empty = false)
+                ShortsDbg.log("feed fail ${e.javaClass.simpleName}: ${e.message}")
+                if (adapter.items.isEmpty()) showChrome(loading = false, error = Errors.list(e), empty = false)
             }
         }
     }
@@ -356,6 +384,11 @@ class ShortsController(
                     adapter.syncPlayIcon()
                     adapter.refresh(adapter.items.getOrNull(pager.currentItem) ?: return@collect)
                     applyKeepOn()
+                    val started = feedTapAt
+                    if (started > 0 && ui.playing) {
+                        ShortsDbg.log("tap-to-play took=${SystemClock.elapsedRealtime() - started}ms")
+                        feedTapAt = 0L
+                    }
                 }
             }
             launch {
@@ -374,9 +407,12 @@ class ShortsController(
             val more = runCatching { p.next() }.getOrDefault(emptyList())
             ShortsDbg.log("feed append size=${more.size} pager=${adapter.items.size + more.size} took=${SystemClock.elapsedRealtime() - t0}ms")
             if (more.isNotEmpty()) {
+                ShortsSaved.save(ShortsSaved.merge(ShortsSaved.load(), more + adapter.items))
                 if (adapter.items.isEmpty()) load(more, 0, p)
                 else adapter.append(more)
-            } else if (adapter.items.isEmpty() && p.hasMore.not()) showChrome(loading = false, error = null, empty = true)
+            } else if (adapter.items.isEmpty()) {
+                showChrome(loading = false, error = ShortsFeed.failMessage() ?: ShortsLogic.RETRY_MESSAGE, empty = false)
+            }
         }
     }
 

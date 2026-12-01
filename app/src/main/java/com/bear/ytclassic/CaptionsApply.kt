@@ -9,7 +9,7 @@ import java.lang.ref.WeakReference
 
 /**
  * Applies [Prefs] caption style and placement to an ExoPlayer 2.19.1 [SubtitleView].
- * Stream cue line/position is overwritten in [onCues] so กลางจอ / ด้านขวา actually apply.
+ * Stream cue line/position/size is overwritten in [onCues] so bottom-left / bottom-center / bottom-right actually apply.
  */
 object CaptionsApply {
     private val views = HashMap<Player, WeakReference<SubtitleView>>()

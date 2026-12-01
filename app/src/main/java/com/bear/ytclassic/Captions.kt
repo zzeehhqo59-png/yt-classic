@@ -19,10 +19,12 @@ object Captions {
     const val BG_TRANSPARENT = 2
     val bgNames = arrayOf("ทึบ", "กึ่งโปร่งแสง", "โปร่งใส")
 
-    const val POS_BOTTOM = 0
+    const val POS_LEFT = 0
     const val POS_CENTER = 1
     const val POS_RIGHT = 2
-    val posNames = arrayOf("ด้านล่างกลางจอ", "กลางจอ", "ด้านขวาของจอ")
+    /** Bottom-center; mid-screen placement was removed. */
+    const val POS_BOTTOM = POS_CENTER
+    val posNames = arrayOf("ด้านล่างซ้าย", "ด้านล่างกลางจอ", "ด้านล่างขวา")
 
     /** Matches CaptionStyleCompat.EDGE_TYPE_NONE / EDGE_TYPE_OUTLINE. */
     const val EDGE_NONE = 0
@@ -63,13 +65,15 @@ object Captions {
         )
     }
 
-    fun bottomPad(pos: Int): Float = when (pos) {
-        POS_CENTER -> 0.45f
-        else -> DEFAULT_BOTTOM_PAD
-    }
+    fun bottomPad(pos: Int): Float = DEFAULT_BOTTOM_PAD
 
-    /** Fraction of the view width to pad on the left so cues sit on the right. */
-    fun leftPadFraction(pos: Int): Float = if (pos == POS_RIGHT) 0.55f else 0f
+    /** Legacy pad helper; placement is applied by rewriting cues, not view padding. */
+    fun leftPadFraction(pos: Int): Float = 0f
+
+    fun normalizePos(pos: Int): Int = when (pos) {
+        POS_LEFT, POS_RIGHT -> pos
+        else -> POS_CENTER
+    }
 
     fun bgSummary(bg: Int): String = when (bg) {
         BG_TRANSPARENT -> "โปร่งใส · เส้นขอบดำ"
@@ -114,8 +118,8 @@ object Captions {
         val size: Float,
     )
 
-    fun placement(pos: Int): Placement = when (pos) {
-        POS_CENTER -> Placement(0.5f, Cue.LINE_TYPE_FRACTION, Cue.ANCHOR_TYPE_MIDDLE, 0.5f, Cue.ANCHOR_TYPE_MIDDLE, 0.86f)
+    fun placement(pos: Int): Placement = when (normalizePos(pos)) {
+        POS_LEFT -> Placement(0.92f, Cue.LINE_TYPE_FRACTION, Cue.ANCHOR_TYPE_END, 0.02f, Cue.ANCHOR_TYPE_START, 0.44f)
         POS_RIGHT -> Placement(0.92f, Cue.LINE_TYPE_FRACTION, Cue.ANCHOR_TYPE_END, 0.98f, Cue.ANCHOR_TYPE_END, 0.44f)
         else -> Placement(0.92f, Cue.LINE_TYPE_FRACTION, Cue.ANCHOR_TYPE_END, 0.5f, Cue.ANCHOR_TYPE_MIDDLE, 0.86f)
     }

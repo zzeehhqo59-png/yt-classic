@@ -7,6 +7,7 @@ package com.bear.ytclassic
 object ShortsLogic {
     const val EMPTY_MESSAGE = "ยังไม่มี Shorts\nติดตามช่องที่มี Shorts หรือค้นหาคลิป Shorts แล้วเปิดจากผลการค้นหา"
     const val ERROR_MESSAGE = "โหลด Shorts ไม่สำเร็จ"
+    const val RETRY_MESSAGE = "โหลด Shorts ไม่สำเร็จ\nตรวจสอบอินเทอร์เน็ตแล้วกดลองอีกครั้ง"
     const val LOAD_MORE_WHEN_LEFT = 4
     const val SUB_CHANNEL_CAP = 24
     const val FALLBACK_QUERY = "shorts"

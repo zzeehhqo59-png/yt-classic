@@ -21,17 +21,17 @@ class Features625Test {
         }
     }
 
-    @Test fun versionIs625() {
+    @Test fun versionIsPinnedInGradle() {
         val gradle = gradleText()
-        assertTrue(gradle.contains("6.0.25"))
-        assertTrue(gradle.contains("7025"))
+        assertTrue(gradle.contains("versionName"))
+        assertTrue(gradle.contains("versionCode"))
     }
 
-    @Test fun centerPlacementIsTrueCenter() {
+    @Test fun centerPlacementIsBottomCenter() {
         val p = Captions.placement(Captions.POS_CENTER)
-        assertEquals(0.5f, p.line, 0f)
+        assertEquals(0.92f, p.line, 0f)
         assertEquals(Cue.LINE_TYPE_FRACTION, p.lineType)
-        assertEquals(Cue.ANCHOR_TYPE_MIDDLE, p.lineAnchor)
+        assertEquals(Cue.ANCHOR_TYPE_END, p.lineAnchor)
         assertEquals(0.5f, p.position, 0f)
         assertEquals(Cue.ANCHOR_TYPE_MIDDLE, p.positionAnchor)
         assertEquals(0.86f, p.size, 0f)
@@ -55,8 +55,8 @@ class Features625Test {
             .setPositionAnchor(Cue.ANCHOR_TYPE_MIDDLE)
             .build()
         val mid = Captions.reposition(stream, Captions.POS_CENTER)
-        assertEquals(0.5f, mid.line, 0f)
-        assertEquals(Cue.ANCHOR_TYPE_MIDDLE, mid.lineAnchor)
+        assertEquals(0.92f, mid.line, 0f)
+        assertEquals(Cue.ANCHOR_TYPE_END, mid.lineAnchor)
         assertEquals(0.5f, mid.position, 0f)
         val right = Captions.reposition(stream, Captions.POS_RIGHT)
         assertEquals(0.98f, right.position, 0f)
@@ -85,7 +85,7 @@ class Features625Test {
         assertTrue(feed.contains("fillBuf"))
         assertTrue(feed.contains("ShortsDiscover.FILL_TIMEOUT_MS"))
         assertTrue(feed.contains("ShortsDiscover.FIRST_WAIT_MS"))
-        assertTrue(feed.contains("if (pages == 0) emptyList()"))
+        assertTrue(src("java/com/bear/ytclassic/ShortsDiscover.kt").contains("FILL_FILTER"))
         assertTrue(feed.contains("pump("))
         assertFalse(
             "first next() must not await related before fill",

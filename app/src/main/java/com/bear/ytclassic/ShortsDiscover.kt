@@ -12,11 +12,13 @@ object ShortsDiscover {
     const val SUB_SHARE = 0.15f
     const val SEED_CAP = 24
     const val HASH_QUERY = "#shorts"
+    /** "videos" drops Shorts on YouTube; "all" keeps them for [ShortsFeed.onlyShorts]. */
+    const val FILL_FILTER = "all"
     const val SUB_SOURCE_CAP = 8
     /** First-page fill (trending / #shorts / shorts search) must not wait on related. */
     const val FILL_TIMEOUT_MS = 8_000L
-    /** First page waits longer if the network is slow, but still returns as soon as any clips arrive. */
-    const val FIRST_WAIT_MS = 60_000L
+    /** First network page: show whatever arrived; then error+retry instead of a long spinner. */
+    const val FIRST_WAIT_MS = 6_000L
     const val SUB_TIMEOUT_MS = 4_000L
     const val RELATED_WAIT_MS = 300L
 
