@@ -65,15 +65,20 @@ object ShortsSaved {
     }.getOrDefault(emptyList())
 
     fun save(items: List<VideoItem>) {
-        runCatching { Prefs.p.edit().putString(KEY, encode(items.take(CAP))).apply() }
+        val keep = items.filter { it.url.isNotEmpty() && !ShortsSeen.contains(it.url) }
+        runCatching { Prefs.p.edit().putString(KEY, encode(keep.take(CAP))).apply() }
     }
 
     fun merge(cached: List<VideoItem>, fresh: List<VideoItem>): List<VideoItem> {
         val out = LinkedHashMap<String, VideoItem>()
-        for (v in fresh + cached) if (v.url.isNotEmpty() && v.url !in out) out[v.url] = v
+        for (v in fresh + cached) {
+            val id = ShortsLogic.clipId(v.url)
+            if (id.isEmpty() || ShortsSeen.contains(v.url) || id in out) continue
+            out[id] = v
+        }
         return out.values.take(CAP)
     }
 
     fun visible(items: List<VideoItem>, hiddenVideos: Set<String>, hiddenChannels: Set<String>): List<VideoItem> =
-        items.filter { ShortsMixer.allowed(it, hiddenVideos, hiddenChannels) }
+        items.filter { ShortsMixer.allowed(it, hiddenVideos, hiddenChannels) && !ShortsSeen.contains(it.url) }
 }

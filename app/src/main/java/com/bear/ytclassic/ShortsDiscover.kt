@@ -1,26 +1,24 @@
 package com.bear.ytclassic
 
-import java.util.Random
-
 /**
- * Pure rules for the imitated endless Shorts discover feed: fill first so the
- * pager is swipeable immediately, related items loaded in the background and
- * appended, subscriptions only a small minority, skip seen and hidden.
+ * Pure rules for the Shorts discover feed: YouTube-marked short-form only
+ * (related of current / finished / liked / watched, plus ChannelTabs.SHORTS
+ * of watched channels and subscriptions). Already-shown and hidden clips
+ * are skipped. Related of the user's interests ranks first.
  */
 object ShortsDiscover {
     const val PAGE = 8
     const val SUB_SHARE = 0.15f
     const val SEED_CAP = 24
-    const val HASH_QUERY = "#shorts"
-    /** "videos" drops Shorts on YouTube; "all" keeps them for [ShortsFeed.onlyShorts]. */
-    const val FILL_FILTER = "all"
     const val SUB_SOURCE_CAP = 8
-    /** First-page fill (trending / #shorts / shorts search) must not wait on related. */
+    const val CHANNEL_SOURCE_CAP = 8
     const val FILL_TIMEOUT_MS = 8_000L
     /** First network page: show whatever arrived; then error+retry instead of a long spinner. */
     const val FIRST_WAIT_MS = 6_000L
     const val SUB_TIMEOUT_MS = 4_000L
     const val RELATED_WAIT_MS = 300L
+    /** Brief hold on page 1 so related of his interests can beat watched-channel shorts. */
+    const val RELATED_PREF_MS = 1_500L
 
     fun seedUrls(
         current: List<VideoItem>,
@@ -45,32 +43,31 @@ object ShortsDiscover {
 
     fun compose(
         related: List<VideoItem>,
-        fill: List<VideoItem>,
+        channels: List<VideoItem>,
         subs: List<VideoItem>,
         seen: Set<String>,
         hiddenVideos: Set<String> = emptySet(),
         hiddenChannels: Set<String> = emptySet(),
-        random: Random = Random(),
+        @Suppress("UNUSED_PARAMETER") random: java.util.Random? = null,
     ): List<VideoItem> {
+        fun seenOf(v: VideoItem) = ShortsLogic.clipId(v.url)
         fun clean(list: List<VideoItem>, extra: Set<String> = emptySet()) =
             ShortsLogic.dedupe(list).filter {
-                it.url !in seen && it.url !in extra && ShortsMixer.allowed(it, hiddenVideos, hiddenChannels)
+                val id = seenOf(it)
+                id.isNotEmpty() && id !in seen && it.url !in seen && id !in extra &&
+                    ShortsMixer.allowed(it, hiddenVideos, hiddenChannels)
             }
         val r = clean(related)
-        val used = r.map { it.url }.toSet()
-        val f = clean(fill, used)
-        val used2 = used + f.map { it.url }
+        val used = r.map { seenOf(it) }.toSet()
+        val f = clean(channels, used)
+        val used2 = used + f.map { seenOf(it) }
         val s = clean(subs, used2)
         val body = (r + f).take(PAGE)
         val quota = subQuota(PAGE).coerceAtMost(s.size)
         val room = (PAGE - body.size).coerceAtLeast(0)
-        val subTake = s.take(minOf(quota, if (room > 0) room else quota)).let { taken ->
-            if (taken.isEmpty()) emptyList()
-            else taken
-        }
+        val subTake = s.take(minOf(quota, if (room > 0) room else quota))
         val main = if (subTake.isEmpty()) body else body.take(PAGE - subTake.size)
         val mixed = ArrayList(main)
-        // Spread the few subscription clips through the page instead of appending a block.
         if (subTake.isNotEmpty() && mixed.isNotEmpty()) {
             val step = (mixed.size + 1).coerceAtLeast(1)
             subTake.forEachIndexed { i, v ->
@@ -80,6 +77,6 @@ object ShortsDiscover {
         } else {
             mixed += subTake
         }
-        return ShortsMixer.mix(listOf(mixed), emptySet(), random, hiddenVideos, hiddenChannels)
+        return ShortsLogic.dedupe(mixed)
     }
 }

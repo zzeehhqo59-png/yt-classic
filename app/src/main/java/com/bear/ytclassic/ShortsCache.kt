@@ -6,6 +6,7 @@ import com.google.android.exoplayer2.upstream.DataSource
 import com.google.android.exoplayer2.upstream.cache.CacheDataSource
 import com.google.android.exoplayer2.upstream.cache.LeastRecentlyUsedCacheEvictor
 import com.google.android.exoplayer2.upstream.cache.SimpleCache
+import org.schabi.newpipe.extractor.stream.StreamInfo
 import java.io.File
 
 /**
@@ -38,4 +39,21 @@ object ShortsCache {
     }
 
     fun bytes(): Long = cache?.cacheSpace ?: 0L
+
+    fun evictInfo(info: StreamInfo) {
+        val urls = buildList {
+            info.videoStreams.forEach { add(it.content) }
+            info.audioStreams.forEach { add(it.content) }
+            info.videoOnlyStreams.forEach { add(it.content) }
+        }
+        evictUrls(urls)
+    }
+
+    fun evictUrls(urls: Collection<String>) {
+        val c = cache ?: return
+        for (u in urls) {
+            if (u.isNullOrBlank()) continue
+            runCatching { c.removeResource(u) }
+        }
+    }
 }

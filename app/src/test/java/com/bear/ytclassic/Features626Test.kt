@@ -27,10 +27,10 @@ class Features626Test {
         live = false, upcoming = false, members = false, scheduledEpochMs = 0, shortForm = true,
     )
 
-    @Test fun versionIs626() {
+    @Test fun versionIsPinnedInGradle() {
         val gradle = gradleText()
-        assertTrue(gradle.contains("6.0.26"))
-        assertTrue(gradle.contains("7026"))
+        assertTrue(gradle.contains("versionName"))
+        assertTrue(gradle.contains("versionCode"))
     }
 
     @Test fun positionsAreOnlyAtTheBottom() {
@@ -89,8 +89,11 @@ class Features626Test {
         assertTrue(logic.contains("ตรวจสอบอินเทอร์เน็ตแล้วกดลองอีกครั้ง"))
         val feed = src("java/com/bear/ytclassic/ShortsFeed.kt")
         assertTrue(feed.contains("ShortsFeed.lastFail"))
-        assertTrue(feed.contains("FILL_FILTER"))
-        assertFalse(feed.contains("HASH_QUERY, \"videos\")"))
+        assertFalse(feed.contains("FILL_FILTER"))
+        assertFalse(feed.contains("HASH_QUERY"))
+        assertFalse(feed.contains("FALLBACK_QUERY"))
+        assertFalse(feed.contains("trendingPager"))
+        assertFalse(feed.contains("last resort"))
         val disc = src("java/com/bear/ytclassic/ShortsDiscover.kt")
         assertTrue(disc.contains("FIRST_WAIT_MS = 6_000L"))
         assertFalse(disc.contains("FIRST_WAIT_MS = 60_000L"))

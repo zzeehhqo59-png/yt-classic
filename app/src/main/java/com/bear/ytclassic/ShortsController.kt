@@ -48,6 +48,8 @@ class ShortsController(
     private var commentsOpenFlag = false
     private var leftIdle = false
     private var lastPageSelectedAt = 0L
+    private var firstFrameAt = 0L
+    private var playAt = 0L
     private var feedTapAt = 0L
     private val commentsCache = HashMap<String, CommentsInfo>()
 
@@ -112,10 +114,9 @@ class ShortsController(
             else setFeed(pagerSrc)
             return
         }
-        items.forEach { ShortsSeen.mark(it.url) }
         adapter.set(items, index)
         pager.setCurrentItem(index, false)
-        pager.post { bindCurrent() }
+        pager.post { bindCurrent(); prefetchInfos() }
         if (fromSession) attachDiscover(items)
         else setFeed(pagerSrc)
     }
@@ -143,7 +144,7 @@ class ShortsController(
     fun loadFeed() {
         loadStarted = true
         showingSession = false
-        feedTapAt = SystemClock.elapsedRealtime()
+        feedTapAt = SystemClock.elapsedRealtime(); firstFrameAt = 0L; playAt = 0L
         val hidden = runCatching { HiddenRecs.snapshot() }.getOrNull()
         val cached = ShortsSaved.visible(
             ShortsSaved.load(),
@@ -166,20 +167,24 @@ class ShortsController(
         scope.launch {
             try {
                 ShortsFeed.releaseDiscover(feed)
-                val p = ShortsFeed.create()
+                val p = ShortsFeed.create(extraSeeds = adapter.items)
                 ShortsFeed.startDiscoverRelated(p)
                 val t0 = SystemClock.elapsedRealtime()
                 val first = if (p.hasMore) p.next() else emptyList()
-                ShortsDbg.log("feed first page size=${first.size} took=${SystemClock.elapsedRealtime() - t0}ms")
+                ShortsDbg.log("feed first page size=${first.size} took=${SystemClock.elapsedRealtime() - t0}ms ids=${first.map { ShortsLogic.clipId(it.url) + if (it.url.contains("/shorts/")) ":s" else ":?" }}")
                 feed = p
-                val have = adapter.items.map { it.url }.toSet()
-                val fresh = first.filter { it.url.isNotEmpty() && it.url !in have }
+                val have = adapter.items.map { ShortsLogic.clipId(it.url) }.toSet()
+                val fresh = first.filter {
+                    val id = ShortsLogic.clipId(it.url)
+                    it.url.isNotEmpty() && id !in have && !ShortsSeen.contains(it.url)
+                }
                 if (fresh.isNotEmpty()) {
-                    ShortsSaved.save(ShortsSaved.merge(ShortsSaved.load(), fresh + adapter.items))
+                    ShortsSaved.save(ShortsSaved.merge(ShortsSaved.load(), fresh))
                     if (adapter.items.isEmpty()) load(fresh, 0, p)
                     else {
-                        adapter.append(fresh)
+                        adapter.insertAfter(pager.currentItem, fresh)
                         setFeed(p)
+                        prefetchInfos()
                     }
                 } else if (adapter.items.isEmpty()) {
                     showChrome(loading = false, error = ShortsFeed.failMessage() ?: ShortsLogic.RETRY_MESSAGE, empty = false)
@@ -344,14 +349,48 @@ class ShortsController(
         adapter.syncChrome()
     }
 
+    override fun retryClip() {
+        if (adapter.items.isEmpty()) loadFeed()
+        else ShortsPlayback.retryCurrent { skipToNext() }
+    }
+
     private fun retry() {
-        if (adapter.items.isEmpty()) loadFeed() else bindCurrent()
+        if (adapter.items.isEmpty()) loadFeed()
+        else ShortsPlayback.retryCurrent { skipToNext() }
+    }
+
+    private fun skipToNext() {
+        val i = pager.currentItem
+        if (i + 1 < adapter.items.size) {
+            pager.setCurrentItem(i + 1, true)
+        } else {
+            loadMore()
+            pager.post {
+                if (pager.currentItem + 1 < adapter.items.size) pager.setCurrentItem(pager.currentItem + 1, true)
+            }
+        }
+    }
+
+    fun warmExtractor() {
+        val url = runCatching {
+            ShortsSaved.visible(
+                ShortsSaved.load(), emptySet(), emptySet(),
+            ).firstOrNull()?.url
+                ?: History.recentShorts(1).firstOrNull()?.url
+        }.getOrNull()
+        ShortsStreamCache.warm(url)
+    }
+
+    private fun prefetchInfos() {
+        val i = pager.currentItem.coerceAtLeast(0)
+        ShortsStreamCache.prefetch(adapter.items.drop(i).take(ShortsStreamCache.PREFETCH).map { it.url })
     }
 
     private fun bindCurrent() {
         val index = pager.currentItem
         val item = adapter.items.getOrNull(index) ?: return
         ShortsSeen.mark(item.url)
+        runCatching { ShortsSaved.save(ShortsSaved.load()) }
         val holder = currentHolder() ?: return
         val nextItem = adapter.items.getOrNull(index + 1)
         val prevItem = adapter.items.getOrNull(index - 1)
@@ -385,10 +424,15 @@ class ShortsController(
                     adapter.refresh(adapter.items.getOrNull(pager.currentItem) ?: return@collect)
                     applyKeepOn()
                     val started = feedTapAt
-                    if (started > 0 && ui.playing) {
-                        ShortsDbg.log("tap-to-play took=${SystemClock.elapsedRealtime() - started}ms")
-                        feedTapAt = 0L
+                    if (started > 0 && ui.firstFrame && firstFrameAt == 0L) {
+                        firstFrameAt = SystemClock.elapsedRealtime() - started
+                        ShortsDbg.log("tap-to-first-frame took=${firstFrameAt}ms")
                     }
+                    if (started > 0 && ui.playing && playAt == 0L) {
+                        playAt = SystemClock.elapsedRealtime() - started
+                        ShortsDbg.log("tap-to-play took=${playAt}ms")
+                    }
+                    if (started > 0 && firstFrameAt > 0L && playAt > 0L) feedTapAt = 0L
                 }
             }
             launch {
@@ -406,10 +450,18 @@ class ShortsController(
             val t0 = SystemClock.elapsedRealtime()
             val more = runCatching { p.next() }.getOrDefault(emptyList())
             ShortsDbg.log("feed append size=${more.size} pager=${adapter.items.size + more.size} took=${SystemClock.elapsedRealtime() - t0}ms")
-            if (more.isNotEmpty()) {
-                ShortsSaved.save(ShortsSaved.merge(ShortsSaved.load(), more + adapter.items))
-                if (adapter.items.isEmpty()) load(more, 0, p)
-                else adapter.append(more)
+            val have = adapter.items.map { ShortsLogic.clipId(it.url) }.toSet()
+            val add = more.filter {
+                val id = ShortsLogic.clipId(it.url)
+                it.url.isNotEmpty() && id !in have && !ShortsSeen.contains(it.url)
+            }
+            if (add.isNotEmpty()) {
+                ShortsSaved.save(ShortsSaved.merge(ShortsSaved.load(), add))
+                if (adapter.items.isEmpty()) load(add, 0, p)
+                else {
+                    adapter.append(add)
+                    prefetchInfos()
+                }
             } else if (adapter.items.isEmpty()) {
                 showChrome(loading = false, error = ShortsFeed.failMessage() ?: ShortsLogic.RETRY_MESSAGE, empty = false)
             }

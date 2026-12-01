@@ -38,7 +38,7 @@ object ShortsPrepare {
         wantHeight: Int,
         ccOn: Boolean,
     ): Result = withContext(Dispatchers.IO) {
-        val info = Repo.stream(item.url)
+        val info = ShortsStreamCache.getOrFetch(item.url)
         val built = StreamSources.build(info, dsFactory, null, Prefs.audioLanguage)
         if (built.qualities.isEmpty()) error("no streams")
         val auto = ShortsLogic.pickQualityIndex(built.qualities.map { it.height }, wantHeight)

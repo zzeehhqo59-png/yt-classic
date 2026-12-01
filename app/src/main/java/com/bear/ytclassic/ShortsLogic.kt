@@ -10,7 +10,6 @@ object ShortsLogic {
     const val RETRY_MESSAGE = "โหลด Shorts ไม่สำเร็จ\nตรวจสอบอินเทอร์เน็ตแล้วกดลองอีกครั้ง"
     const val LOAD_MORE_WHEN_LEFT = 4
     const val SUB_CHANNEL_CAP = 24
-    const val FALLBACK_QUERY = "shorts"
     const val SEARCH_ATTEMPTS = 5
 
     private val idInPath = Regex("(?:youtu\\.be/|youtube\\.com/(?:shorts/|embed/|live/|v/|watch\\?.*v=))([A-Za-z0-9_-]{11})")
@@ -18,6 +17,9 @@ object ShortsLogic {
 
     fun videoId(url: String): String? =
         idInPath.find(url)?.groupValues?.get(1) ?: idInQuery.find(url)?.groupValues?.get(1)
+
+    /** Stable clip key: the 11-char video id when the URL has one, else the URL itself. */
+    fun clipId(url: String): String = videoId(url) ?: url
 
     /** Share URL required by the Shorts page: youtube.com/shorts/<id>. */
     fun shareUrl(url: String): String {
@@ -63,7 +65,7 @@ object ShortsLogic {
 
     fun dedupe(items: List<VideoItem>): List<VideoItem> {
         val seen = HashSet<String>()
-        return items.filter { it.kind == 0 && it.isShortClip() && seen.add(it.url) }
+        return items.filter { it.kind == 0 && it.isShortClip() && it.url.isNotEmpty() && seen.add(clipId(it.url)) }
     }
 
     /**

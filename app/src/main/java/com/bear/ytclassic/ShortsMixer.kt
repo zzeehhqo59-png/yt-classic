@@ -10,8 +10,8 @@ import java.util.Random
 object ShortsMixer {
     fun seenSet(session: Collection<String>, historyUrls: Collection<String>): MutableSet<String> {
         val out = LinkedHashSet<String>()
-        out.addAll(session)
-        out.addAll(historyUrls)
+        session.forEach { if (it.isNotEmpty()) out.add(ShortsLogic.clipId(it)) }
+        historyUrls.forEach { if (it.isNotEmpty()) out.add(ShortsLogic.clipId(it)) }
         return out
     }
 
@@ -26,7 +26,7 @@ object ShortsMixer {
         hiddenChannels: Set<String> = emptySet(),
     ): List<VideoItem> {
         val fresh = ShortsLogic.dedupe(buckets.flatten()).filter {
-            it.url !in seen && allowed(it, hiddenVideos, hiddenChannels)
+            ShortsLogic.clipId(it.url) !in seen && it.url !in seen && allowed(it, hiddenVideos, hiddenChannels)
         }
         if (fresh.size <= 1) return fresh
         val out = ArrayList(fresh)
@@ -41,11 +41,3 @@ object ShortsMixer {
     }
 }
 
-/** URLs already shown or played in this process. */
-object ShortsSeen {
-    private val urls = LinkedHashSet<String>()
-    fun snapshot(): Set<String> = LinkedHashSet(urls)
-    fun mark(url: String) {
-        if (url.isNotEmpty()) urls.add(url)
-    }
-}

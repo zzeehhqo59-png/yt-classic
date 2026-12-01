@@ -85,7 +85,8 @@ class Features625Test {
         assertTrue(feed.contains("fillBuf"))
         assertTrue(feed.contains("ShortsDiscover.FILL_TIMEOUT_MS"))
         assertTrue(feed.contains("ShortsDiscover.FIRST_WAIT_MS"))
-        assertTrue(src("java/com/bear/ytclassic/ShortsDiscover.kt").contains("FILL_FILTER"))
+        assertFalse(src("java/com/bear/ytclassic/ShortsDiscover.kt").contains("FILL_FILTER"))
+        assertFalse(src("java/com/bear/ytclassic/ShortsDiscover.kt").contains("HASH_QUERY"))
         assertTrue(feed.contains("pump("))
         assertFalse(
             "first next() must not await related before fill",

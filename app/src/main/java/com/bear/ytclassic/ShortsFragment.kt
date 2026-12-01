@@ -38,6 +38,7 @@ class ShortsFragment : Fragment() {
     /** Called after the tab is shown. Loads a pending [ShortsSession] or the discover feed. */
     fun openFromNav() {
         val c = controller ?: return
+        c.warmExtractor()
         val session = ShortsSession.take()
         when {
             session != null -> c.load(session.items, session.index, session.pager, fromSession = true)
@@ -68,6 +69,7 @@ class ShortsFragment : Fragment() {
     private fun onVisible() {
         ShortsPlayback.setActive(true)
         val c = controller
+        c?.warmExtractor()
         if (c != null && !c.loadStarted && !ShortsSession.pending) c.loadFeed()
         c?.onResume()
     }

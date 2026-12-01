@@ -1,5 +1,7 @@
 package com.bear.ytclassic
 
+import coil3.load
+
 import android.annotation.SuppressLint
 import android.graphics.Color
 import android.view.GestureDetector
@@ -30,6 +32,7 @@ interface ShortsPageHost {
     fun onSave(item: VideoItem)
     fun onShare(item: VideoItem)
     fun onFollow(item: VideoItem)
+    fun retryClip()
 }
 
 class ShortsPagerAdapter(private val host: ShortsPageHost) : RecyclerView.Adapter<ShortsPagerAdapter.Holder>() {
@@ -46,10 +49,16 @@ class ShortsPagerAdapter(private val host: ShortsPageHost) : RecyclerView.Adapte
     }
 
     fun append(more: List<VideoItem>) {
-        if (more.isEmpty()) return
-        val s = items.size
-        items = items + more
-        notifyItemRangeInserted(s, more.size)
+        insertAfter(items.lastIndex, more)
+    }
+
+    fun insertAfter(index: Int, more: List<VideoItem>) {
+        val have = items.map { ShortsLogic.clipId(it.url) }.toSet()
+        val add = more.filter { it.url.isNotEmpty() && ShortsLogic.clipId(it.url) !in have }
+        if (add.isEmpty()) return
+        val at = (index + 1).coerceIn(0, items.size)
+        items = items.take(at) + add + items.drop(at)
+        notifyItemRangeInserted(at, add.size)
     }
 
     fun markCurrent(index: Int) { currentIndex = index }
@@ -121,12 +130,17 @@ class ShortsPagerAdapter(private val host: ShortsPageHost) : RecyclerView.Adapte
         h.item = item
         if (full) {
             h.title.text = item.title
-            h.error.setOnClickListener { ShortsPlayback.bind(h.playerView, item, items.getOrNull(h.bindingAdapterPosition + 1), items.getOrNull(h.bindingAdapterPosition - 1)) }
+            h.error.setOnClickListener { host.retryClip() }
             h.like.setOnClickListener { toggleLike(item, h.itemView.context); syncActions(h, item) }
             h.comment.setOnClickListener { host.onComment(item) }
             h.save.setOnClickListener { host.onSave(item); syncActions(h, item) }
             h.share.setOnClickListener { h.itemView.context.shareUrl(ShortsLogic.shareUrl(item.url)) }
             h.follow.setOnClickListener { host.onFollow(item); syncActions(h, item) }
+        }
+        if (h.poster.tag != item.thumb) {
+            h.poster.tag = item.thumb
+            if (item.thumb.isNullOrBlank()) h.poster.setImageDrawable(null)
+            else h.poster.load(item.thumb)
         }
         bindChannel(h, item)
         syncActions(h, item)
@@ -179,9 +193,11 @@ class ShortsPagerAdapter(private val host: ShortsPageHost) : RecyclerView.Adapte
     private fun syncPlayIcon(h: Holder) {
         val current = host.isCurrentPage(h.bindingAdapterPosition)
         val show = current && !ShortsPlayback.isPlaying() && ShortsPlayback.ui.value.error == null && !ShortsPlayback.ui.value.loading
+        val ui = ShortsPlayback.ui.value
         h.play.visibility = if (show) View.VISIBLE else View.GONE
-        h.loading.visibility = if (current && ShortsPlayback.ui.value.loading) View.VISIBLE else View.GONE
-        h.error.visibility = if (current && ShortsPlayback.ui.value.error != null) View.VISIBLE else View.GONE
+        h.loading.visibility = if (current && ui.loading && !ui.firstFrame) View.VISIBLE else View.GONE
+        h.error.visibility = if (current && ui.error != null) View.VISIBLE else View.GONE
+        h.poster.visibility = if (current && ui.firstFrame && ui.error == null) View.GONE else View.VISIBLE
     }
 
     private fun toggleLike(item: VideoItem, ctx: android.content.Context) {
@@ -260,6 +276,7 @@ class ShortsPagerAdapter(private val host: ShortsPageHost) : RecyclerView.Adapte
 
     class Holder(v: View) : RecyclerView.ViewHolder(v) {
         var item: VideoItem? = null
+        val poster: ImageView = v.findViewById(R.id.shortsPoster)
         val playerView: StyledPlayerView = v.findViewById(R.id.shortsPlayer)
         val loading: View = v.findViewById(R.id.shortsLoading)
         val error: TextView = v.findViewById(R.id.shortsError)

@@ -27,7 +27,7 @@ import java.lang.ref.WeakReference
 object ShortsPlayback {
     val active = MutableStateFlow(false)
 
-    data class Ui(val playing: Boolean = false, val loading: Boolean = false, val error: String? = null, val url: String? = null)
+    data class Ui(val playing: Boolean = false, val loading: Boolean = false, val error: String? = null, val url: String? = null, val firstFrame: Boolean = false)
     private val _ui = MutableStateFlow(Ui())
     val ui: StateFlow<Ui> = _ui
 
@@ -210,6 +210,32 @@ object ShortsPlayback {
         syncUi()
     }
 
+    private var retryOnceUrl: String? = null
+    private var onRetryFail: (() -> Unit)? = null
+    @Volatile private var firstFrame = false
+
+    fun evictPrepared(url: String) {
+        val id = ShortsLogic.clipId(url)
+        val keys = prepared.keys.filter { ShortsLogic.clipId(it) == id }.toList()
+        for (k in keys) {
+            prepared.remove(k)?.let { ShortsCache.evictInfo(it.info) }
+        }
+        ShortsStreamCache.evict(url)
+    }
+
+    /** Evict stale prepared + stream cache, reload; if it fails again, skip to the next clip. */
+    fun retryCurrent(onFailSkip: () -> Unit) {
+        val item = lastItem ?: itemForUrl(currentUrl ?: return) ?: return
+        ShortsDbg.log("retry evict url=${item.url}")
+        evictPrepared(item.url)
+        current?.stop()
+        current?.clearMediaItems()
+        retryOnceUrl = item.url
+        onRetryFail = onFailSkip
+        firstFrame = false
+        load(item)
+    }
+
     fun pause() {
         val p = current ?: return
         resumeOnVisible = p.playWhenReady && p.isPlaying
@@ -243,7 +269,7 @@ object ShortsPlayback {
         nextItem?.let { rememberItem(it) }
         prevItem?.let { rememberItem(it) }
         val same = currentUrl == item.url && current?.playerError == null &&
-            current?.playbackState != Player.STATE_IDLE
+            (loadJob?.isActive == true || current?.playbackState != Player.STATE_IDLE)
         if (same) {
             current?.playWhenReady = true
             resumeOnVisible = true
@@ -323,6 +349,12 @@ object ShortsPlayback {
                 p.addListener(object : Player.Listener {
                     override fun onEvents(player: Player, events: Player.Events) {
                         if (player === current) syncUi()
+                    }
+                    override fun onRenderedFirstFrame() {
+                        if (p === current) {
+                            firstFrame = true
+                            syncUi()
+                        }
                     }
                 })
             }
@@ -408,7 +440,8 @@ object ShortsPlayback {
         currentUrl = item.url
         current?.stop()
         current?.clearMediaItems()
-        _ui.value = Ui(playing = false, loading = true, url = item.url)
+        firstFrame = false
+        _ui.value = Ui(playing = false, loading = true, url = item.url, firstFrame = false)
         History.record(item)
         val player = current ?: return
         val reuse = prepared[item.url] != null
@@ -429,6 +462,12 @@ object ShortsPlayback {
                 },
                 onFailure = { e ->
                     _ui.value = Ui(playing = false, loading = false, error = Errors.video(e, item), url = item.url)
+                    if (retryOnceUrl == item.url) {
+                        retryOnceUrl = null
+                        val skip = onRetryFail
+                        onRetryFail = null
+                        skip?.invoke()
+                    }
                 },
             )
         }
@@ -492,6 +531,7 @@ object ShortsPlayback {
             loading = p == null || p.playbackState == Player.STATE_IDLE || p.playbackState == Player.STATE_BUFFERING,
             error = p?.playerError?.let { "เล่นคลิปนี้ไม่ได้" },
             url = currentUrl,
+            firstFrame = firstFrame && currentUrl != null,
         )
     }
 }

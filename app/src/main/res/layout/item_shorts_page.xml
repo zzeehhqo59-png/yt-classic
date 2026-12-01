@@ -5,10 +5,19 @@
     android:layout_height="match_parent"
     android:background="#000000">
 
+  <ImageView
+      android:id="@+id/shortsPoster"
+      android:layout_width="match_parent"
+      android:layout_height="match_parent"
+      android:scaleType="centerCrop"
+      android:importantForAccessibility="no"/>
+
   <com.google.android.exoplayer2.ui.StyledPlayerView
       android:id="@+id/shortsPlayer"
       android:layout_width="match_parent"
       android:layout_height="match_parent"
+      android:background="@android:color/transparent"
+      app:shutter_background_color="@android:color/transparent"
       app:use_controller="false"
       app:surface_type="texture_view"
       app:resize_mode="zoom"
@@ -21,6 +30,13 @@
       android:layout_gravity="center"
       android:indeterminateTint="#FFFFFF"
       android:visibility="gone"/>
+
+  <View
+      android:id="@+id/shortsTap"
+      android:layout_width="match_parent"
+      android:layout_height="match_parent"
+      android:clickable="false"
+      android:focusable="false"/>
 
   <TextView
       android:id="@+id/shortsError"
@@ -35,6 +51,9 @@
       android:text="ลองอีกครั้ง"
       android:textColor="#FFFFFF"
       android:textSize="14sp"
+      android:clickable="true"
+      android:focusable="true"
+      android:elevation="4dp"
       android:visibility="gone"/>
 
   <ImageView
@@ -47,13 +66,6 @@
       android:padding="16dp"
       android:contentDescription="เล่น"
       android:visibility="gone"/>
-
-  <View
-      android:id="@+id/shortsTap"
-      android:layout_width="match_parent"
-      android:layout_height="match_parent"
-      android:clickable="false"
-      android:focusable="false"/>
 
   <LinearLayout
       android:id="@+id/shortsRail"
