@@ -15,6 +15,7 @@ class ShortsFragment : Fragment() {
         try {
             inflater.inflate(R.layout.shorts_feed, container, false)
         } catch (e: Throwable) {
+            ProblemLog.failure(ProblemLogFormat.KIND_CRASH, "Shorts: เปิดแท็บไม่สำเร็จ (กันแอปปิดไว้แล้ว)", e)
             ShortsCrashGuard.errorView(inflater.context)
         }
 
@@ -25,6 +26,7 @@ class ShortsFragment : Fragment() {
             activity?.window?.let { c.attachWindow(it) }
             controller = c
         } catch (e: Throwable) {
+            ProblemLog.failure(ProblemLogFormat.KIND_CRASH, "Shorts: เริ่มหน้าจอไม่สำเร็จ (กันแอปปิดไว้แล้ว)", e)
             // Inflation already succeeded; replace with the Thai error so the tab stays up.
             (view as? ViewGroup)?.let { g ->
                 g.removeAllViews()
@@ -38,8 +40,8 @@ class ShortsFragment : Fragment() {
     /** Called after the tab is shown. Loads a pending [ShortsSession] or the discover feed. */
     fun openFromNav() {
         val c = controller ?: return
-        c.warmExtractor()
         val session = ShortsSession.take()
+        if (ShortsLogic.shouldWarm(session != null, c.loadStarted, c.showingSession)) c.warmExtractor()
         when {
             session != null -> c.load(session.items, session.index, session.pager, fromSession = true)
             c.showingSession || !c.loadStarted -> c.loadFeed()
@@ -69,7 +71,7 @@ class ShortsFragment : Fragment() {
     private fun onVisible() {
         ShortsPlayback.setActive(true)
         val c = controller
-        c?.warmExtractor()
+        if (c != null && ShortsLogic.shouldWarm(ShortsSession.pending, c.loadStarted, showingSession = false)) c.warmExtractor()
         if (c != null && !c.loadStarted && !ShortsSession.pending) c.loadFeed()
         c?.onResume()
     }

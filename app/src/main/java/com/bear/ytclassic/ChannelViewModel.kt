@@ -74,6 +74,7 @@ class ChannelViewModel : ViewModel() {
                 fetchTab(_ui.value.selectedTab)
             } catch (e: CancellationException) { throw e
             } catch (e: Throwable) {
+                ProblemLog.failure(ProblemLogFormat.KIND_LOAD, "ช่อง: เปิดช่อง", e)
                 Log.w("Channel", "load failed", e)
                 _ui.value = _ui.value.copy(
                     loading = false,
@@ -90,6 +91,7 @@ class ChannelViewModel : ViewModel() {
             try { fetchTab(id) }
             catch (e: CancellationException) { throw e }
             catch (e: Throwable) {
+                ProblemLog.failure(ProblemLogFormat.KIND_LOAD, "ช่อง: เปิดแท็บ", e)
                 Log.w("Channel", "tab $id failed", e)
                 _ui.value = _ui.value.copy(loading = false, selectedTab = id, error = Errors.list(e).replace("รายการวิดีโอ", "ช่องนี้"))
             }

@@ -31,6 +31,9 @@ object SettingsPages {
         rows.category(R.drawable.ic_history, "ความเป็นส่วนตัวและประวัติ", "ประวัติการดู การค้นหา รายการที่ซ่อนไว้ และการติดตาม") { a.open(PRIVACY) }
         rows.header("ความช่วยเหลือ")
         rows.category(R.drawable.ic_info, "เกี่ยวกับ", "เวอร์ชันและแหล่งข้อมูล") { a.open(ABOUT) }
+        rows.category(R.drawable.ic_problem, "บันทึกปัญหา", "แอปหยุดทำงาน และการโหลด/เล่นที่ไม่สำเร็จ (เก็บในเครื่องเท่านั้น)") {
+            a.startActivity(android.content.Intent(a, ProblemLogActivity::class.java))
+        }
     }
 
     fun general(a: SettingsActivity, rows: SettingsRows) {

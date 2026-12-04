@@ -190,6 +190,7 @@ class ShortsController(
                     showChrome(loading = false, error = ShortsFeed.failMessage() ?: ShortsLogic.RETRY_MESSAGE, empty = false)
                 } else setFeed(p)
             } catch (e: Throwable) {
+                ProblemLog.failure(ProblemLogFormat.KIND_LOAD, "Shorts: โหลดฟีด", e)
                 ShortsDbg.log("feed fail ${e.javaClass.simpleName}: ${e.message}")
                 if (adapter.items.isEmpty()) showChrome(loading = false, error = Errors.list(e), empty = false)
             }

@@ -201,6 +201,7 @@ class VideoListActivity : YtActivity() {
                 if (items.isEmpty()) { message.text = "เพลย์ลิสต์นี้ไม่มีวิดีโอ"; message.visibility = View.VISIBLE }
             } catch (e: CancellationException) { throw e
             } catch (e: Throwable) {
+                ProblemLog.failure(ProblemLogFormat.KIND_LOAD, "เพลย์ลิสต์", e)
                 message.text = Errors.list(e); message.visibility = View.VISIBLE
             } finally { progress.visibility = View.GONE }
         }

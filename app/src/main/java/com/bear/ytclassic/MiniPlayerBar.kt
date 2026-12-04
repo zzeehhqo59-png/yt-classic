@@ -59,9 +59,7 @@ class MiniPlayerBar private constructor(private val a: AppCompatActivity) : Defa
     private fun setup() {
         bar.setOnClickListener { Playback.state.value.item?.let { a.openVideo(it, expandFrom = 1f) } }
         play.setOnClickListener {
-            val p = Playback.player
-            if (p.playbackState == Player.STATE_ENDED) p.seekTo(0)
-            p.playWhenReady = !p.playWhenReady
+            if (!Playback.replayIfEnded()) Playback.player.let { p -> p.playWhenReady = !p.playWhenReady }
         }
         a.findViewById<View>(R.id.miniClose).setOnClickListener { Playback.close() }
         setupDrag()

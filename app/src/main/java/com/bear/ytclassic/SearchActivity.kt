@@ -163,6 +163,7 @@ class SearchActivity : YtActivity() {
                 if (items.isEmpty()) { message.setText(R.string.no_results); message.visibility = View.VISIBLE }
             } catch (e: CancellationException) { throw e
             } catch (e: Throwable) {
+                ProblemLog.failure(ProblemLogFormat.KIND_LOAD, "ค้นหา", e)
                 message.text = Errors.list(e); message.visibility = View.VISIBLE
             } finally { progress.visibility = View.GONE }
         }

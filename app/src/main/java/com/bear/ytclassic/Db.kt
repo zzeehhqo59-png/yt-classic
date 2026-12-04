@@ -237,6 +237,10 @@ object Prefs {
     var showShortsTab: Boolean get() = b("show_shorts_tab", true); set(v) = setB("show_shorts_tab", v)
     private fun b(k: String, def: Boolean) = p.getBoolean(k, def)
     private fun setB(k: String, v: Boolean) = p.edit().putBoolean(k, v).apply()
+    /** Last time the main player was playing (ms); limits headset / car auto-resume. */
+    var lastPlayedAt: Long
+        get() = p.getLong("last_played_at", 0L)
+        set(v) { p.edit().putLong("last_played_at", v).apply() }
     /** Don't add newly watched videos to the watch history. */
     var historyPaused: Boolean get() = b("history_paused", false); set(v) = setB("history_paused", v)
     /** Hide members-only / upcoming / paid / removed videos from lists. */

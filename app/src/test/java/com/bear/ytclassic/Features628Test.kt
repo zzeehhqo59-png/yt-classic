@@ -29,10 +29,10 @@ class Features628Test {
 
     private fun keys(list: List<VideoItem>) = list.map { it.title.take(1) }
 
-    @Test fun versionIs628() {
+    @Test fun versionIs628OrLater() {
         val g = gradleText()
-        assertTrue(g.contains("versionName = \"6.0.28\""))
-        assertTrue(g.contains("versionCode = 7028"))
+        val code = Regex("versionCode = (\\d+)").find(g)?.groupValues?.get(1)?.toInt() ?: 0
+        assertTrue(code >= 7028)
     }
 
     // ---- A) media buttons after the video ended ----
@@ -47,9 +47,10 @@ class Features628Test {
     }
 
     @Test fun serviceStaysForegroundWhileAVideoIsLoaded() {
-        assertTrue(MediaEnded.keepForeground(hasItem = true, ongoing = false))   // paused / ended
-        assertTrue(MediaEnded.keepForeground(hasItem = true, ongoing = true))
-        assertFalse(MediaEnded.keepForeground(hasItem = false, ongoing = false)) // closed
+        // 6.0.29: paused / ended stays foreground only on Android 14+ (13 and lower: swipeable)
+        assertTrue(MediaEnded.keepForeground(hasItem = true, ongoing = false, sdk = 34))
+        assertTrue(MediaEnded.keepForeground(hasItem = true, ongoing = true, sdk = 33))
+        assertFalse(MediaEnded.keepForeground(hasItem = false, ongoing = false, sdk = 34)) // closed
     }
 
     @Test fun resumeKeysAfterProcessDeath() {

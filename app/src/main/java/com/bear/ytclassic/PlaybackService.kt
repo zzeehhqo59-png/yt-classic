@@ -78,8 +78,8 @@ class PlaybackService : Service() {
             .setNotificationListener(object : PlayerNotificationManager.NotificationListener {
                 override fun onNotificationPosted(id: Int, notification: Notification, ongoing: Boolean) {
                     lastNotif = notification
-                    // stay foreground while a video is loaded (also paused / ended) so headset PLAY still works
-                    val keep = MediaEnded.keepForeground(Playback.state.value.item != null, ongoing)
+                    // playing: foreground. paused / ended: only Android 14+ stays foreground (13 and lower: swipeable)
+                    val keep = MediaEnded.keepForeground(Playback.state.value.item != null, ongoing, Build.VERSION.SDK_INT)
                     if (keep && !foreground) {
                         ServiceCompat.startForeground(this@PlaybackService, id, notification,
                             if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0)
@@ -106,6 +106,10 @@ class PlaybackService : Service() {
     private var lastNotif: Notification? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (MediaEnded.stopOnRestart(intent == null, Playback.state.value.item != null)) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
         // every startForegroundService() needs its own startForeground() call (also when already in the foreground,
         // or when the player notification is about to drop out of it while switching videos)
         if (Build.VERSION.SDK_INT >= 26) {
@@ -117,7 +121,8 @@ class PlaybackService : Service() {
         ServiceCompat.startForeground(this, 1001, n, if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0)
         foreground = true
         if (intent?.action == Intent.ACTION_MEDIA_BUTTON) onMediaButton(intent)
-        return START_STICKY
+        // a restart after the process died has no video to show, so never ask for one
+        return START_NOT_STICKY
     }
 
     /** Media button delivered through [MediaButtonResume] (no live session, e.g. after process death). */
@@ -132,6 +137,8 @@ class PlaybackService : Service() {
             if (ev.action == android.view.KeyEvent.ACTION_UP) stopSelf()
             return
         }
+        // headsets / cars send PLAY on connect: only resume something played within the last hour
+        if (!MediaEnded.isRecent(Prefs.lastPlayedAt, System.currentTimeMillis())) { stopSelf(); return }
         val last = runCatching { MediaEnded.lastItem(History.recent(20).map { it.video }) }.getOrNull()
         if (last == null) { stopSelf(); return }
         Playback.open(last)

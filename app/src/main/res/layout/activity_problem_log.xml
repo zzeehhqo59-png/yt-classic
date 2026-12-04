@@ -1,0 +1,22 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@color/bg">
+  <LinearLayout android:layout_width="match_parent" android:layout_height="56dp" android:orientation="horizontal" android:gravity="center_vertical" android:background="@color/bg" android:elevation="4dp">
+    <ImageButton android:id="@+id/btnBack" android:layout_width="56dp" android:layout_height="56dp" android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_back" android:contentDescription="@string/back"/>
+    <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:text="บันทึกปัญหา" android:textColor="@color/text1" android:textSize="20sp" android:fontFamily="sans-serif-medium"/>
+  </LinearLayout>
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingStart="16dp" android:paddingEnd="16dp" android:paddingTop="8dp">
+    <com.google.android.material.button.MaterialButton android:id="@+id/btnCopy" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+        android:layout_marginEnd="8dp" android:text="คัดลอก" android:textColor="#FFFFFF" app:backgroundTint="#CC0000" app:cornerRadius="20dp"/>
+    <com.google.android.material.button.MaterialButton android:id="@+id/btnClear" style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+        android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="8dp"
+        android:text="ล้าง" android:textColor="@color/text1" app:cornerRadius="20dp"/>
+  </LinearLayout>
+  <TextView android:id="@+id/problem_note" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingStart="16dp" android:paddingEnd="16dp" android:paddingTop="4dp" android:paddingBottom="8dp"
+      android:text="เก็บไว้ในเครื่องนี้เท่านั้น ไม่ส่งไปที่ใด (เก็บ 200 รายการล่าสุด)" android:textColor="@color/text2" android:textSize="13sp"/>
+  <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+    <androidx.recyclerview.widget.RecyclerView android:id="@+id/problem_list" android:layout_width="match_parent" android:layout_height="match_parent" android:clipToPadding="false" android:paddingBottom="24dp"/>
+    <TextView android:id="@+id/problem_empty" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="center" android:gravity="center" android:padding="24dp"
+        android:text="ยังไม่มีปัญหาที่บันทึกไว้" android:textColor="@color/text2" android:textSize="15sp" android:visibility="gone"/>
+  </FrameLayout>
+</LinearLayout>

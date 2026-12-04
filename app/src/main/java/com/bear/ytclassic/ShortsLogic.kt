@@ -10,6 +10,17 @@ object ShortsLogic {
     const val RETRY_MESSAGE = "โหลด Shorts ไม่สำเร็จ\nตรวจสอบอินเทอร์เน็ตแล้วกดลองอีกครั้ง"
     const val LOAD_MORE_WHEN_LEFT = 4
     const val SEARCH_ATTEMPTS = 5
+    const val PLAYER_ERROR = "เล่นคลิปนี้ไม่ได้"
+    /** Shorts players are released after Shorts has been out of view this long. */
+    const val IDLE_RELEASE_MS = 60_000L
+
+    /** Error pill text: a failed info load wins over a player error; none while (re)loading. */
+    fun uiError(loadingNow: Boolean, loadError: String?, playerError: Boolean): String? =
+        if (loadingNow) null else loadError ?: if (playerError) PLAYER_ERROR else null
+
+    /** Prewarm the saved first clip only when the discover feed is about to load (not for an opened clip). */
+    fun shouldWarm(sessionPending: Boolean, loadStarted: Boolean, showingSession: Boolean): Boolean =
+        !sessionPending && (!loadStarted || showingSession)
 
     private val idInPath = Regex("(?:youtu\\.be/|youtube\\.com/(?:shorts/|embed/|live/|v/|watch\\?.*v=))([A-Za-z0-9_-]{11})")
     private val idInQuery = Regex("[?&]v=([A-Za-z0-9_-]{11})")

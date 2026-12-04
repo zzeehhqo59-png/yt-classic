@@ -44,6 +44,7 @@ class SeriesViewModel : ViewModel() {
                 _ui.value = SeriesUi(name, owner, thumb, items, resumeOf(items), loading = false)
             } catch (e: CancellationException) { throw e
             } catch (e: Throwable) {
+                ProblemLog.failure(ProblemLogFormat.KIND_LOAD, "เพลย์ลิสต์ (ซีรีส์)", e)
                 _ui.value = _ui.value.copy(loading = false, error = Errors.list(e))
             }
         }

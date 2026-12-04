@@ -199,6 +199,7 @@ class WatchLayer private constructor(private val a: AppCompatActivity, private v
             WatchViewModel.OpenKind.Unchanged -> {}
         }
         WatchOpen.applyOpen(v, uri, kind)
+        if (PlaybackNav.replayOnReopen(kind == WatchViewModel.OpenKind.Reuse, item != null, expandFrom)) Playback.replayIfEnded()
         list.scrollToPosition(0)
         show(expandFrom)
     }

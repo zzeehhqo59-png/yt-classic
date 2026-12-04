@@ -181,6 +181,9 @@ object ShortsPlayback {
     private var nextReady = false
     private var prevReady = false
     private var loadJob: Job? = null
+    /** getInfo failure for this URL; kept until the next load so later UI syncs don't erase it. */
+    private var loadError: Pair<String, String>? = null
+    private var idleJob: Job? = null
     private var preloadJob: Job? = null
     private var prevPreloadJob: Job? = null
     private var boundView: WeakReference<StyledPlayerView>? = null
@@ -197,6 +200,12 @@ object ShortsPlayback {
         if (active.value == on) return
         active.value = on
         if (on) Playback.pauseIfPlaying()
+        // free the 3 players (and decoders) once Shorts has been out of view for a while
+        idleJob?.cancel()
+        idleJob = if (on) null else scope.launch {
+            kotlinx.coroutines.delay(ShortsLogic.IDLE_RELEASE_MS)
+            if (!active.value) release()
+        }
     }
 
     fun isPlaying(): Boolean = current?.let { it.playWhenReady && it.isPlaying } == true
@@ -314,8 +323,12 @@ object ShortsPlayback {
         boundView = null
     }
 
+    /** Frees all players; saved positions stay so the clip resumes where it was when Shorts is shown again. */
     fun release() {
+        savePos(currentUrl, current)
+        idleJob?.cancel(); idleJob = null
         loadJob?.cancel(); preloadJob?.cancel(); prevPreloadJob?.cancel()
+        loadError = null
         boundView?.get()?.player = null
         boundView = null
         listOfNotNull(current, next, prev).forEach { CaptionsApply.detach(it); it.release() }
@@ -325,7 +338,6 @@ object ShortsPlayback {
         resumeOnVisible = false
         prepared.clear()
         itemsByUrl.clear()
-        positions.clear()
         _clip.value = null
         _ui.value = Ui()
         active.value = false
@@ -379,7 +391,10 @@ object ShortsPlayback {
                         }
                     }
                     override fun onPlayerError(error: com.google.android.exoplayer2.PlaybackException) {
-                        if (p === current) failRetry(currentUrl)
+                        if (p === current) {
+                            ProblemLog.failure(ProblemLogFormat.KIND_PLAY, "Shorts: เล่นคลิป (${error.errorCodeName})", error, currentUrl)
+                            failRetry(currentUrl)
+                        }
                     }
                 })
             }
@@ -466,6 +481,7 @@ object ShortsPlayback {
         current?.stop()
         current?.clearMediaItems()
         firstFrame = false
+        loadError = null
         _ui.value = Ui(playing = false, loading = true, url = item.url, firstFrame = false)
         History.record(item)
         val player = current ?: return
@@ -486,7 +502,10 @@ object ShortsPlayback {
                     syncUi()
                 },
                 onFailure = { e ->
-                    _ui.value = Ui(playing = false, loading = false, error = Errors.video(e, item), url = item.url)
+                    val msg = Errors.video(e, item)
+                    loadError = item.url to msg
+                    _ui.value = Ui(playing = false, loading = false, error = msg, url = item.url)
+                    ProblemLog.failure(ProblemLogFormat.KIND_LOAD, "Shorts: โหลดคลิป", e, item.url)
                     failRetry(item.url)
                 },
             )
@@ -548,10 +567,11 @@ object ShortsPlayback {
         val p = current
         // while (re)loading the same clip show the spinner, not a stale error
         val loadingNow = loadJob?.isActive == true
+        val failed = loadError?.takeIf { it.first == currentUrl }?.second
         _ui.value = Ui(
             playing = p?.playWhenReady == true && (p.isPlaying || p.playbackState == Player.STATE_BUFFERING || p.playbackState == Player.STATE_READY),
-            loading = loadingNow || p == null || p.playbackState == Player.STATE_IDLE || p.playbackState == Player.STATE_BUFFERING,
-            error = if (loadingNow) null else p?.playerError?.let { "เล่นคลิปนี้ไม่ได้" },
+            loading = loadingNow || (failed == null && (p == null || p.playbackState == Player.STATE_IDLE || p.playbackState == Player.STATE_BUFFERING)),
+            error = ShortsLogic.uiError(loadingNow, failed, p?.playerError != null),
             url = currentUrl,
             firstFrame = firstFrame && currentUrl != null,
         )

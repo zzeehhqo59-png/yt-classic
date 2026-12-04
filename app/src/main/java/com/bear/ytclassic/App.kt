@@ -12,6 +12,7 @@ import org.schabi.newpipe.extractor.localization.Localization
 class App : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
+        ProblemLog.init(this)
         NewPipe.init(DownloaderImpl.init(), Localization("th", "TH"), ContentCountry("TH"))
         Prefs.init(this)
         Prefs.applyTheme()

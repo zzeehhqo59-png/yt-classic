@@ -194,6 +194,7 @@ class HomeFragment : Fragment() {
                 if (items.isEmpty()) throw IllegalStateException("empty")
             } catch (e: kotlinx.coroutines.CancellationException) { throw e
             } catch (e: Throwable) {
+                ProblemLog.failure(ProblemLogFormat.KIND_LOAD, "หน้าแรก: โหลดฟีด", e)
                 if (adapter.items.isEmpty()) {
                     view.findViewById<TextView>(R.id.errorText).text = Errors.list(e)
                     errorBox.visibility = View.VISIBLE

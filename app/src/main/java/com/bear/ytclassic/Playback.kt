@@ -90,6 +90,7 @@ object Playback {
                                 return
                             }
                             _state.value = _state.value.copy(loading = false, error = "เล่นไฟล์ที่ดาวน์โหลดไว้ไม่ได้\n(ไฟล์อาจถูกลบหรือเสียหาย)")
+                            ProblemLog.failure(ProblemLogFormat.KIND_PLAY, "เล่นไฟล์ที่ดาวน์โหลด", error, it?.url)
                             return
                         }
                         if (StreamRecovery.shouldRetry(error.errorCode, retries, offline) && _state.value.item != null) {
@@ -101,8 +102,10 @@ object Playback {
                             return
                         }
                         _state.value = _state.value.copy(loading = false, error = "เล่นวิดีโอไม่ได้ ลองเลือกคุณภาพอื่น\n(${error.errorCodeName})")
+                        ProblemLog.failure(ProblemLogFormat.KIND_PLAY, "เล่นวิดีโอ (${error.errorCodeName})", error, _state.value.item?.url)
                     }
                     override fun onPlaybackStateChanged(s: Int) {
+                        if (Autoplay.shouldCancel(s, _autoplay.value != null)) cancelAutoplay()
                         if (s == Player.STATE_READY && _state.value.loading) _state.value = _state.value.copy(loading = false)
                         if (s == Player.STATE_READY && System.currentTimeMillis() - lastRetryAt > 60_000) retries = 0
                         if (s == Player.STATE_ENDED) {
@@ -112,6 +115,7 @@ object Playback {
                         }
                     }
                     override fun onIsPlayingChanged(isPlaying: Boolean) {
+                        Prefs.lastPlayedAt = System.currentTimeMillis()
                         if (!isPlaying) savePosition()
                         handler.removeCallbacks(saver); if (isPlaying) handler.postDelayed(saver, 5000)
                     }
@@ -120,7 +124,10 @@ object Playback {
     }
 
     private val saver = object : Runnable {
-        override fun run() { savePosition(); if (player.isPlaying) handler.postDelayed(this, 5000) }
+        override fun run() {
+            savePosition()
+            if (player.isPlaying) { Prefs.lastPlayedAt = System.currentTimeMillis(); handler.postDelayed(this, 5000) }
+        }
     }
 
     private val recoverGo = Runnable { refetch() }
@@ -217,6 +224,7 @@ object Playback {
             } catch (e: CancellationException) { throw e
             } catch (e: Throwable) {
                 _state.value = _state.value.copy(loading = false, error = Errors.video(e, item))
+                ProblemLog.failure(ProblemLogFormat.KIND_LOAD, "โหลดวิดีโอใหม่ (หลังเล่นสะดุด)", e, item.url)
             }
         }
     }
@@ -242,6 +250,15 @@ object Playback {
         if (live || qualities.isEmpty() || player.playbackState == Player.STATE_ENDED) return
         val pos = player.currentPosition
         if (pos > 0) History.updatePosition(it.url, pos, player.duration.coerceAtLeast(0))
+    }
+
+    /** Video ended: cancel the countdown, rewind and play. Returns false when it has not ended. */
+    fun replayIfEnded(): Boolean {
+        if (player.playbackState != Player.STATE_ENDED) return false
+        cancelAutoplay()
+        player.seekTo(0)
+        player.play()
+        return true
     }
 
     /** Start playing [item]; does nothing if it is already the current video. */
@@ -279,6 +296,7 @@ object Playback {
                     val future = info.uploadDate?.offsetDateTime()?.isAfter(OffsetDateTime.now()) == true
                     val it2 = if (future) full.copy(upcoming = true, scheduledEpochMs = info.uploadDate!!.instant.toEpochMilli()) else full
                     _state.value = _state.value.copy(loading = false, error = Errors.video(ContentNotAvailableException("no streams"), it2))
+                    ProblemLog.failure(ProblemLogFormat.KIND_LOAD, "เปิดวิดีโอ: ไม่มีสตรีมให้เล่น", null, item.url)
                     app.stopService(Intent(app, PlaybackService::class.java))
                     return@launch
                 }
@@ -290,6 +308,7 @@ object Playback {
             } catch (e: CancellationException) { throw e
             } catch (e: Throwable) {
                 _state.value = _state.value.copy(loading = false, error = Errors.video(e, item))
+                ProblemLog.failure(ProblemLogFormat.KIND_LOAD, "เปิดวิดีโอ", e, item.url)
                 if (!StreamRecovery.isNetworkFailure(e)) app.stopService(Intent(app, PlaybackService::class.java))
                 onUnavailable(item, Availability.kindFromError(e))
             }

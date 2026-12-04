@@ -15,8 +15,20 @@ object MediaEnded {
     fun reportPlayWhenReady(realState: Int, playWhenReady: Boolean): Boolean =
         if (realState == Player.STATE_ENDED) false else playWhenReady
 
-    /** The playback service stays in the foreground while a video is loaded (playing, paused or ended). */
-    fun keepForeground(hasItem: Boolean, ongoing: Boolean): Boolean = ongoing || hasItem
+    /** Headset / car PLAY after the process died resumes only a video played this recently. */
+    const val RESUME_WINDOW_MS = 60 * 60_000L
+
+    /**
+     * Foreground while playing. Paused / ended: Android 14+ keeps it (its notification is swipeable anyway);
+     * Android 13 and lower drop out of the foreground so the paused notification can be swiped away.
+     */
+    fun keepForeground(hasItem: Boolean, ongoing: Boolean, sdk: Int): Boolean = ongoing || (hasItem && sdk >= 34)
+
+    /** A START_STICKY restart (null intent) with nothing loaded must not post an empty notification. */
+    fun stopOnRestart(intentNull: Boolean, hasItem: Boolean): Boolean = intentNull && !hasItem
+
+    fun isRecent(lastPlayedAt: Long, now: Long, window: Long = RESUME_WINDOW_MS): Boolean =
+        lastPlayedAt > 0 && now >= lastPlayedAt && now - lastPlayedAt <= window
 
     /** Keys that may restart the last video after the app process was killed. */
     fun isResumeKey(keyCode: Int, action: Int): Boolean =

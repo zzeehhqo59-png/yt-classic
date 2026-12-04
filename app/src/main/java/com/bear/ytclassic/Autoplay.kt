@@ -4,6 +4,10 @@ package com.bear.ytclassic
 object Autoplay {
     const val DELAY_MS = 5_000L
 
+    /** Any state other than ENDED (seek, replay, new video) drops a pending countdown. */
+    fun shouldCancel(state: Int, hasOffer: Boolean): Boolean =
+        hasOffer && state != com.google.android.exoplayer2.Player.STATE_ENDED
+
     data class Offer(val next: VideoItem, val startedAtMs: Long, val delayMs: Long = DELAY_MS) {
         fun remainingMs(nowMs: Long): Long = (startedAtMs + delayMs - nowMs).coerceAtLeast(0L)
     }

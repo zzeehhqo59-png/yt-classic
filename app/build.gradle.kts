@@ -24,8 +24,8 @@ android {
         applicationId = "com.bear.ytclassic"
         minSdk = 23
         targetSdk = 35
-        versionCode = 7028
-        versionName = "6.0.28"
+        versionCode = 7029
+        versionName = "6.0.29"
     }
 
     if (keystoreFile != null) {

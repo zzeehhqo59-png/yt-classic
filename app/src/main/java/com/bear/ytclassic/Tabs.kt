@@ -93,6 +93,7 @@ class SubsFragment : Fragment() {
                 }
             } catch (e: CancellationException) { throw e
             } catch (e: Throwable) {
+                ProblemLog.failure(ProblemLogFormat.KIND_LOAD, "การติดตาม: โหลดวิดีโอ", e)
                 if (videos.items.isEmpty()) { text.text = Errors.list(e); retry.visibility = View.VISIBLE; box.visibility = View.VISIBLE }
             } finally {
                 progress.visibility = View.GONE; refresh.isRefreshing = false

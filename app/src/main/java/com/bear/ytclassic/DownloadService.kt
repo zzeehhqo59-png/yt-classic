@@ -62,16 +62,41 @@ class DownloadService : Service() {
         Downloads.fixIncomplete(this)
     }
 
-    private fun goForeground(text: String) {
+    /** False when Android refuses the foreground start (e.g. the daily dataSync time limit on Android 15+ is used up). */
+    private fun goForeground(text: String): Boolean = try {
         val n = NotificationCompat.Builder(this, CH).setSmallIcon(android.R.drawable.stat_sys_download).setContentTitle(text).setSilent(true)
             .setProgress(0, 0, true).build()
         ServiceCompat.startForeground(this, FG_ID, n, if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0)
+        true
+    } catch (e: Exception) {
+        ProblemLog.failure(ProblemLogFormat.KIND_DOWNLOAD, "เริ่มดาวน์โหลดไม่ได้: Android ไม่อนุญาตให้ทำงานเบื้องหลังตอนนี้", e)
+        false
+    }
+
+    /** Set by [onTimeout]: Android 15+ ended the dataSync time budget; never go foreground again in this instance. */
+    private var timedOut = false
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        timedOut = true
+        if (job?.isActive == true) { stopAs = Downloads.PAUSED; job?.cancel() }
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf()
+        ProblemLog.failure(ProblemLogFormat.KIND_DOWNLOAD, "ดาวน์โหลดหยุดชั่วคราว: Android จำกัดเวลาดาวน์โหลดเบื้องหลัง (ประมาณ 6 ชั่วโมงต่อวัน) กดดาวน์โหลดต่อภายหลัง")
+    }
+
+    private fun pauseQueued(id: Long) {
+        if (id <= 0) return
+        Downloads.setStatus(id, Downloads.PAUSED)
+        showPaused(id)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val id = intent?.getLongExtra("id", -1) ?: -1
         when (intent?.action) {
-            ACTION_START -> { goForeground("กำลังเตรียมดาวน์โหลด…"); if (id > 0) Downloads.setStatus(id, Downloads.QUEUED) }
+            ACTION_START -> {
+                if (timedOut || !goForeground("กำลังเตรียมดาวน์โหลด…")) { pauseQueued(id); stopSelf(); return START_NOT_STICKY }
+                if (id > 0) Downloads.setStatus(id, Downloads.QUEUED)
+            }
             ACTION_PAUSE -> if (id == currentId) { stopAs = Downloads.PAUSED; job?.cancel() } else if (id > 0) Downloads.setStatus(id, Downloads.PAUSED).also { showPaused(id) }
             ACTION_CANCEL -> if (id == currentId) { stopAs = -2; job?.cancel() } else if (id > 0) { Downloads.delete(this, id); nm.cancel(FG_ID + id.toInt()) }
         }
@@ -81,12 +106,12 @@ class DownloadService : Service() {
 
     private fun pump() {
         if (job?.isActive == true) return
-        val next = Downloads.next()
+        val next = if (timedOut) null else Downloads.next()
         if (next == null) {
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelf(); return
         }
-        goForeground(next.title)
+        if (!goForeground(next.title)) { pauseQueued(next.id); stopSelf(); return }
         currentId = next.id; stopAs = -1
         val j = scope.launch { run(next) }
         job = j
@@ -208,6 +233,7 @@ class DownloadService : Service() {
         } catch (e: Throwable) {
             android.util.Log.e(DlLogic.LOG, "download failed id=${d0.id}", e)
             val msg = DlLogic.failMessage(e)
+            ProblemLog.failure(ProblemLogFormat.KIND_DOWNLOAD, "ดาวน์โหลด: ${d0.title}", e, msg)
             Downloads.setStatus(d0.id, Downloads.FAILED, msg)
             finished(d0, false, "ดาวน์โหลดไม่สำเร็จ: $msg")
         }
