@@ -1,9 +1,7 @@
 package com.bear.ytclassic
 
-import android.app.PictureInPictureParams
 import android.content.Intent
 import android.content.res.Configuration
-import android.os.Build
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 

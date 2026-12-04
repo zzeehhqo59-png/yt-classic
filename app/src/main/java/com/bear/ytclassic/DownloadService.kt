@@ -26,7 +26,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.RandomAccessFile
-import java.nio.ByteBuffer
 
 /** Foreground service that downloads the queue one item at a time, with a progress notification (pause / resume / cancel). */
 class DownloadService : Service() {
