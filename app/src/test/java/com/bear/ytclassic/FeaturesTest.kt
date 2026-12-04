@@ -94,8 +94,6 @@ class FeaturesTest {
         val offer = Autoplay.Offer(v("n"), startedAtMs = 1_000, delayMs = 5_000)
         assertEquals(5_000, offer.remainingMs(1_000))
         assertEquals(1_000, offer.remainingMs(5_000))
-        assertFalse(offer.expired(5_999))
-        assertTrue(offer.expired(6_000))
         assertEquals(0, offer.remainingMs(9_000))
     }
 

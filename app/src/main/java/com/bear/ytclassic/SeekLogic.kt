@@ -24,8 +24,6 @@ object SeekLogic {
         return State(side, accum)
     }
 
-    fun isFirst(state: State) = state.accum == STEP
-
     fun label(side: Int, accum: Int): String =
         if (side < 0) "-$accum" else "+$accum"
 

@@ -15,18 +15,15 @@ class Features611Test {
         val back = SeekLogic.tap(zero, -1)
         assertEquals(-1, back.side)
         assertEquals(10, back.accum)
-        assertTrue(SeekLogic.isFirst(back))
         assertEquals("-10", SeekLogic.label(back.side, back.accum))
 
         val back2 = SeekLogic.tap(back, -1)
         assertEquals(20, back2.accum)
-        assertFalse(SeekLogic.isFirst(back2))
         assertEquals("-20", SeekLogic.label(back2.side, back2.accum))
 
         val fwd = SeekLogic.tap(back2, 1)
         assertEquals(1, fwd.side)
         assertEquals(10, fwd.accum)
-        assertTrue(SeekLogic.isFirst(fwd))
         assertEquals("+10", SeekLogic.label(fwd.side, fwd.accum))
 
         val fwd3 = SeekLogic.tap(SeekLogic.tap(fwd, 1), 1)

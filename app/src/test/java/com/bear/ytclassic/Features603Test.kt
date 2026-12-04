@@ -12,8 +12,6 @@ class Features603Test {
         val in15 = SleepTimer.Minutes(untilElapsed = 15 * 60_000L)
         assertEquals("อีก 15 นาที", SleepTimer.summary(in15, now = 0))
         assertEquals("อีก 1 นาที", SleepTimer.summary(in15, now = 14 * 60_000L + 1))
-        assertTrue(SleepTimer.shouldFire(in15, now = 15 * 60_000L))
-        assertFalse(SleepTimer.shouldFire(in15, now = 14 * 60_000L))
         assertFalse(SleepTimer.shouldPauseAtEnd(SleepTimer.Minutes(1)))
         assertTrue(SleepTimer.shouldPauseAtEnd(SleepTimer.EndOfVideo))
         assertFalse(SleepTimer.shouldPauseAtEnd(SleepTimer.Off))

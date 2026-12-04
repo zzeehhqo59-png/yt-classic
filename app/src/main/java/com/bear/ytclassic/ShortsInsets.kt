@@ -8,10 +8,6 @@ package com.bear.ytclassic
 object ShortsInsets {
     data class Sides(val left: Int = 0, val top: Int = 0, val right: Int = 0, val bottom: Int = 0)
 
-    /** XML base padding plus the status bar / display-cutout top inset. */
-    fun topPadding(basePadPx: Int, statusBarPx: Int, cutoutTopPx: Int): Int =
-        basePadPx + maxOf(statusBarPx, cutoutTopPx, 0)
-
     /** Height of the solid black status-bar strip (no extra chrome padding). */
     fun statusStripHeight(statusBarPx: Int, cutoutTopPx: Int): Int =
         maxOf(statusBarPx, cutoutTopPx, 0)

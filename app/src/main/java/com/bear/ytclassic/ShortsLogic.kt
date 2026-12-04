@@ -29,8 +29,6 @@ object ShortsLogic {
     /** Double-tap always likes; it never unlikes (the heart button still toggles). */
     fun afterDoubleTapLike(current: Int): Int = Likes.LIKE
 
-    fun heartFilled(state: Int): Boolean = state == Likes.LIKE
-
     fun startIndex(items: List<VideoItem>, url: String?, requested: Int): Int {
         if (items.isEmpty()) return 0
         val byUrl = url?.let { u -> items.indexOfFirst { it.url == u } }?.takeIf { it >= 0 }

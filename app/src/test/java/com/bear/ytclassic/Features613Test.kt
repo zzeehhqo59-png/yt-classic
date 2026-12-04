@@ -31,9 +31,6 @@ class Features613Test {
         assertEquals(Likes.LIKE, ShortsLogic.afterDoubleTapLike(0))
         assertEquals(Likes.LIKE, ShortsLogic.afterDoubleTapLike(Likes.LIKE))
         assertEquals(Likes.LIKE, ShortsLogic.afterDoubleTapLike(Likes.DISLIKE))
-        assertTrue(ShortsLogic.heartFilled(Likes.LIKE))
-        assertFalse(ShortsLogic.heartFilled(0))
-        assertFalse(ShortsLogic.heartFilled(Likes.DISLIKE))
     }
 
     @Test fun startIndexByUrlAndClamp() {

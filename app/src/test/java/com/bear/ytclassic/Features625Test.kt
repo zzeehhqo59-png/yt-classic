@@ -62,7 +62,7 @@ class Features625Test {
         assertEquals(0.98f, right.position, 0f)
         assertEquals(Cue.ANCHOR_TYPE_END, right.positionAnchor)
         assertEquals(0.44f, right.size, 0f)
-        val bottom = Captions.reposition(stream, Captions.POS_BOTTOM)
+        val bottom = Captions.reposition(stream, Captions.POS_CENTER)
         assertEquals(0.92f, bottom.line, 0f)
         assertEquals(0.5f, bottom.position, 0f)
     }

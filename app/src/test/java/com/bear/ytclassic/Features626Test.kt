@@ -39,7 +39,6 @@ class Features626Test {
         assertEquals("ด้านล่างซ้าย", Captions.posNames[Captions.POS_LEFT])
         assertEquals("ด้านล่างกลางจอ", Captions.posNames[Captions.POS_CENTER])
         assertEquals("ด้านล่างขวา", Captions.posNames[Captions.POS_RIGHT])
-        assertEquals(Captions.POS_CENTER, Captions.POS_BOTTOM)
         for (pos in listOf(Captions.POS_LEFT, Captions.POS_CENTER, Captions.POS_RIGHT)) {
             val p = Captions.placement(pos)
             assertEquals(0.92f, p.line, 0f)

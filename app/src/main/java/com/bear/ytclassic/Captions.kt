@@ -22,16 +22,11 @@ object Captions {
     const val POS_LEFT = 0
     const val POS_CENTER = 1
     const val POS_RIGHT = 2
-    /** Bottom-center; mid-screen placement was removed. */
-    const val POS_BOTTOM = POS_CENTER
     val posNames = arrayOf("ด้านล่างซ้าย", "ด้านล่างกลางจอ", "ด้านล่างขวา")
 
     /** Matches CaptionStyleCompat.EDGE_TYPE_NONE / EDGE_TYPE_OUTLINE. */
     const val EDGE_NONE = 0
     const val EDGE_OUTLINE = 1
-
-    /** Matches SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION. */
-    const val DEFAULT_BOTTOM_PAD = 0.08f
 
     data class Track(val language: String?, val label: String, val auto: Boolean)
 
@@ -64,11 +59,6 @@ object Captions {
             edgeColor = if (outline) 0xFF000000.toInt() else 0x00000000,
         )
     }
-
-    fun bottomPad(pos: Int): Float = DEFAULT_BOTTOM_PAD
-
-    /** Legacy pad helper; placement is applied by rewriting cues, not view padding. */
-    fun leftPadFraction(pos: Int): Float = 0f
 
     fun normalizePos(pos: Int): Int = when (pos) {
         POS_LEFT, POS_RIGHT -> pos

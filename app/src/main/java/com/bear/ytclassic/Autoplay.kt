@@ -6,7 +6,6 @@ object Autoplay {
 
     data class Offer(val next: VideoItem, val startedAtMs: Long, val delayMs: Long = DELAY_MS) {
         fun remainingMs(nowMs: Long): Long = (startedAtMs + delayMs - nowMs).coerceAtLeast(0L)
-        fun expired(nowMs: Long): Boolean = remainingMs(nowMs) == 0L
     }
 
     /**

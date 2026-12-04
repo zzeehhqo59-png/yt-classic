@@ -34,8 +34,6 @@ object SleepTimer {
         }
     }
 
-    fun shouldFire(state: State, now: Long): Boolean = state is Minutes && now >= state.untilElapsed
-
     fun shouldPauseAtEnd(state: State = current): Boolean = state is EndOfVideo
 
     fun optionIndex(state: State = current): Int = when (state) {

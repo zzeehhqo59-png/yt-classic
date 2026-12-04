@@ -12,21 +12,6 @@ import java.io.File
  * screen ([WatchLayer]). [WatchActivity] is only a trampoline for old notifications.
  */
 object WatchNav {
-    fun route(fromActivity: Boolean): String = if (fromActivity) "overlay" else "MainActivity"
-
-    /** The open path must never start a real watch Activity (that caused the slide / flicker). */
-    fun launchesWatchActivity(fromActivity: Boolean): Boolean = false.also { route(fromActivity) }
-
-    fun backAction(overlayExpanded: Boolean, landscape: Boolean): String = when {
-        !overlayExpanded -> "none"
-        landscape -> "exit_landscape"
-        else -> "collapse"
-    }
-
-    fun swipeDownAction(): String = "collapse"
-
-    fun opensCommentsOnCollapse(): Boolean = false
-
     fun open(ctx: Context, item: VideoItem, file: File? = null, expandFrom: Float = -1f, uri: Uri? = null) {
         val local = uri ?: file?.let { Uri.fromFile(it) }
         val a = ctx as? AppCompatActivity
