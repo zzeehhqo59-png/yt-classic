@@ -37,7 +37,6 @@ class QueueAdapter(
         notifyDataSetChanged()
     }
 
-    val queueCount get() = items.size
     fun isQueueRow(pos: Int) = pos in items.indices
 
     fun moveRow(from: Int, to: Int) {

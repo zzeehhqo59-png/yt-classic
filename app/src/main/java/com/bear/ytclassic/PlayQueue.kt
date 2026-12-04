@@ -54,11 +54,6 @@ object PlayQueue {
 
     fun items(): List<VideoItem> = items.toList()
     fun upcoming(): List<VideoItem> = items.filterIndexed { i, _ -> i != index }
-    /** Upcoming after the current item, list order (for older tests / callers). */
-    fun extras(): List<VideoItem> = if (index < 0) items.toList() else items.drop(index + 1)
-
-    fun isQueued(url: String) = items.any { it.url == url }
-
     /** Start a session from [list] at [start] (first playable on or after it). */
     fun start(list: List<VideoItem>, start: Int = 0, title: String? = null): VideoItem? {
         items.clear()
@@ -142,11 +137,6 @@ object PlayQueue {
         }
         rebuildWalk(pinCurrent = true)
         publish()
-    }
-
-    fun removeUrl(url: String) {
-        val i = items.indexOfFirst { it.url == url }
-        if (i >= 0) removeAt(i)
     }
 
     /** Drag-reorder. Current index follows the item, not the slot. */

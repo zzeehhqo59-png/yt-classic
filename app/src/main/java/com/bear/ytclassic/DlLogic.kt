@@ -61,10 +61,6 @@ object DlLogic {
         return DupHit(Dup.None)
     }
 
-    /** Prefer a finished copy of this URL (any quality) for "เล่นไฟล์ที่ดาวน์โหลดแล้ว". */
-    fun playableId(url: String, rows: List<Row>): Long? =
-        rows.firstOrNull { it.url == url && it.status == 3 && !isTiny(it.total) }?.id
-
     fun badge(status: Int, total: Long): String? = when (status) {
         3 -> if (isTiny(total)) null else "ดาวน์โหลดแล้ว"
         0, 1, 5 -> "กำลังดาวน์โหลด"

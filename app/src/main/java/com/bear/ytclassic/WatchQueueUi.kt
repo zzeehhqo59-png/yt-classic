@@ -40,7 +40,6 @@ class WatchQueueUi(
     private var relatedItems: List<VideoItem> = emptyList()
     private var forYou: List<VideoItem> = emptyList()
     private var chip = 0 // 0 ทั้งหมด / 1 ที่เกี่ยวข้อง / 2 สำหรับคุณ
-    private val hideFab = Runnable { /* shown when idle */ }
     private val showFab = Runnable { applyFab() }
     private val adapter = QueueAdapter(
         onPlay = { i -> PlayQueue.playAt(i)?.let { a.openVideo(it) } },

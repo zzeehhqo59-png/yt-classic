@@ -15,7 +15,6 @@ object ShortsDiscover {
     const val FILL_TIMEOUT_MS = 8_000L
     /** First network page: show whatever arrived; then error+retry instead of a long spinner. */
     const val FIRST_WAIT_MS = 6_000L
-    const val SUB_TIMEOUT_MS = 4_000L
     const val RELATED_WAIT_MS = 300L
     /** Brief hold on page 1 so related of his interests can beat watched-channel shorts. */
     const val RELATED_PREF_MS = 1_500L

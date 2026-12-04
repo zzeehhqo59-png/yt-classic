@@ -1,9 +1,6 @@
 package com.bear.ytclassic
 
-import android.app.Activity
-import android.app.ActivityOptions
 import android.content.Context
-import android.os.Build
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.VelocityTracker
@@ -95,20 +92,6 @@ class DragFrame @JvmOverloads constructor(c: Context, a: AttributeSet? = null) :
     }
 
     override fun performClick(): Boolean = super.performClick()
-}
-
-/** Lets the screen below show through while the watch page is dragged (public API on Android 11+, hidden but allowed before). */
-fun Activity.setTranslucentCompat(translucent: Boolean) {
-    try {
-        if (Build.VERSION.SDK_INT >= 30) { setTranslucent(translucent); return }
-        if (!translucent) {
-            Activity::class.java.getDeclaredMethod("convertFromTranslucent").apply { isAccessible = true }.invoke(this)
-        } else {
-            val l = Class.forName("android.app.Activity\$TranslucentConversionListener")
-            Activity::class.java.getDeclaredMethod("convertToTranslucent", l, ActivityOptions::class.java)
-                .apply { isAccessible = true }.invoke(this, null, null)
-        }
-    } catch (_: Throwable) { }
 }
 
 /** Rounded corners for a view, radius changeable while animating. */

@@ -5,26 +5,10 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.ProgressBar
-import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
 import coil3.load
 import coil3.request.crossfade
-
-/** Banner, identity, subscribe and a 1-line description + ...เพิ่มเติม that opens the About page. */
-class ChannelHeaderAdapter(
-    private val state: () -> ChannelUiState,
-    private val onAbout: () -> Unit,
-) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
-    override fun getItemCount() = 1
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = object : RecyclerView.ViewHolder(
-        LayoutInflater.from(parent.context).inflate(R.layout.item_channel_header, parent, false)
-    ) {}
-    override fun onBindViewHolder(h: RecyclerView.ViewHolder, position: Int) {
-        h.itemView.bindChannelHeader(state(), onAbout)
-    }
-}
 
 fun View.bindChannelHeader(st: ChannelUiState, onAbout: () -> Unit) {
         val v = this
@@ -57,32 +41,6 @@ fun View.bindChannelHeader(st: ChannelUiState, onAbout: () -> Unit) {
             more.visibility = View.VISIBLE
             v.findViewById<View>(R.id.descRow).setOnClickListener { onAbout() }
         }
-}
-
-/** Horizontally scrolling channel tabs; only tabs present in [ChannelUiState.tabs]. */
-class ChannelTabsAdapter(
-    private val state: () -> ChannelUiState,
-    private val onTab: (String) -> Unit,
-) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
-    override fun getItemCount() = if (state().tabs.isEmpty()) 0 else 1
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = object : RecyclerView.ViewHolder(
-        LayoutInflater.from(parent.context).inflate(R.layout.item_channel_tabs, parent, false)
-    ) {}
-    override fun onBindViewHolder(h: RecyclerView.ViewHolder, position: Int) {
-        val st = state()
-        val box = h.itemView.findViewById<LinearLayout>(R.id.tabs)
-        box.removeAllViews()
-        val inf = LayoutInflater.from(box.context)
-        st.tabs.forEach { tab ->
-            val tv = inf.inflate(R.layout.item_text_tab, box, false) as TextView
-            tv.text = tab.label
-            val on = tab.id == st.selectedTab
-            tv.setTextColor(ContextCompat.getColor(box.context, if (on) R.color.text1 else R.color.text2))
-            tv.setBackgroundResource(if (on) R.drawable.bg_tab_on else 0)
-            tv.setOnClickListener { onTab(tab.id) }
-            box.addView(tv)
-        }
-    }
 }
 
 /** Large featured video at the top of the channel Home tab. */

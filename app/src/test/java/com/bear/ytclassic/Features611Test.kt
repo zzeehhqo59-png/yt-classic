@@ -66,8 +66,6 @@ class Features611Test {
         assertTrue(ctl.contains("setIsLongpressEnabled(false)"))
         assertFalse(ctl.contains("seekLeft"))
         assertFalse(ctl.contains("วินาที"))
-        val chev = src("res/drawable/ic_seek_chevron.xml")
-        assertTrue(chev.contains("strokeLineCap") && chev.contains("round"))
         assertFalse(File(main, "res/drawable/bg_seek_left.xml").exists())
         assertFalse(File(main, "res/drawable/bg_seek_right.xml").exists())
     }

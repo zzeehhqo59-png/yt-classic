@@ -9,7 +9,6 @@ object ShortsLogic {
     const val ERROR_MESSAGE = "โหลด Shorts ไม่สำเร็จ"
     const val RETRY_MESSAGE = "โหลด Shorts ไม่สำเร็จ\nตรวจสอบอินเทอร์เน็ตแล้วกดลองอีกครั้ง"
     const val LOAD_MORE_WHEN_LEFT = 4
-    const val SUB_CHANNEL_CAP = 24
     const val SEARCH_ATTEMPTS = 5
 
     private val idInPath = Regex("(?:youtu\\.be/|youtube\\.com/(?:shorts/|embed/|live/|v/|watch\\?.*v=))([A-Za-z0-9_-]{11})")

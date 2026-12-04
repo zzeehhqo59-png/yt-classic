@@ -46,9 +46,6 @@ class WatchViewModel : ViewModel() {
         val v = Playback.state.value.item?.takeIf { it.url == item.url } ?: item
         return Likes.message(Likes.toggle(v, value), value)
     }
-
-    fun downloadInfo(item: VideoItem): StreamInfo? =
-        Playback.state.value.info?.takeIf { it.url == item.url || Playback.state.value.item?.url == item.url }
 }
 
 object WatchOpen {

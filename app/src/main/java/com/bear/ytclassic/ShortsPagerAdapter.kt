@@ -122,14 +122,6 @@ class ShortsPagerAdapter(private val host: ShortsPageHost) : RecyclerView.Adapte
         h.item = null
     }
 
-    fun bindPlayer(position: Int, view: StyledPlayerView?) {
-        val item = items.getOrNull(position) ?: return
-        val next = items.getOrNull(position + 1)
-        val prev = items.getOrNull(position - 1)
-        val pv = view ?: holders.firstOrNull { it.bindingAdapterPosition == position }?.playerView ?: return
-        ShortsPlayback.bind(pv, item, next, prev)
-    }
-
     private fun bind(h: Holder, item: VideoItem, full: Boolean) {
         h.item = item
         if (full) {

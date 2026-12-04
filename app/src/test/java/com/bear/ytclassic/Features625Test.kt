@@ -115,8 +115,6 @@ class Features625Test {
         assertTrue(cache.contains("CacheDataSource"))
         assertTrue(cache.contains("FLAG_IGNORE_CACHE_ON_ERROR"))
         assertTrue(cache.contains("96L * 1024 * 1024"))
-        val adapter = src("java/com/bear/ytclassic/ShortsPagerAdapter.kt")
-        assertTrue(adapter.contains("items.getOrNull(position - 1)"))
         val c = src("java/com/bear/ytclassic/ShortsController.kt")
         assertTrue(c.contains("prevItem"))
     }

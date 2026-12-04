@@ -33,7 +33,3 @@ open class YtActivity : AppCompatActivity() {
         super.startActivity(intent, options)
     }
 }
-
-fun YtActivity.toolbarBack(finish: () -> Unit = { this.finish() }) {
-    if (!WatchLayer.consumeBack(this)) finish()
-}
