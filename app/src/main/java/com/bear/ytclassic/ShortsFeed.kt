@@ -96,7 +96,7 @@ class RelatedShortsPager(
     override suspend fun next(): List<VideoItem> {
         val out = ArrayList<VideoItem>()
         var tries = 0
-        while (out.size < ShortsDiscover.PAGE && queue.isNotEmpty() && tries < 3) {
+        while (out.size < ShortsDiscover.PAGE && queue.isNotEmpty() && tries < 4) {
             val url = queue.removeFirst()
             if (!used.add(url)) continue
             tries++
@@ -109,14 +109,17 @@ class RelatedShortsPager(
                     .getOrDefault(emptyList())
             } ?: emptyList()
             val related = items.filterIsInstance<StreamInfoItem>().filter { it.isShort() }.map { it.toVideo() }
+            var taken = 0
             for (v in ShortsLogic.dedupe(related)) {
+                if (taken >= ShortsDiscover.RELATED_PER_SEED) break
                 val id = ShortsLogic.clipId(v.url)
-                if (id.isEmpty() || id in seen || v.url in seen) continue
+                if (id.isEmpty() || id in seen || v.url in seen || out.any { ShortsLogic.clipId(it.url) == id }) continue
                 out.add(v)
                 offerSeed(v.url)
+                taken++
             }
         }
-        return ShortsLogic.dedupe(out)
+        return ShortsSpread.spread(ShortsLogic.dedupe(out), dropHeld = false)
     }
 }
 
@@ -169,20 +172,18 @@ class DiscoverShortsPager(
         pump(relatedBuf) { if (related.hasMore) related.next() else emptyList() }
         val watched = runCatching { ShortsFeed.watchedChannelUrls() }.getOrDefault(emptyList())
         val watchedSet = watched.toSet()
-        runCatching {
-            for (url in watched) {
-                val p = Repo.channelTab(url, ChannelTabs.SHORTS)
-                fill += p
-                pump(fillBuf) { if (p.hasMore) p.next() else emptyList() }
-            }
+        // one bad channel (parse / handler failure) must not stop the others
+        for (url in watched) runCatching {
+            val p = ShortsTabPager(Repo.channelTab(url, ChannelTabs.SHORTS), url)
+            fill += p
+            pump(fillBuf) { if (p.hasMore) p.next() else emptyList() }
         }
-        runCatching {
-            for (ch in Subs.all().take(ShortsDiscover.SUB_SOURCE_CAP)) {
-                if (ch.url in watchedSet) continue
-                val p = Repo.channelTab(ch.url, ChannelTabs.SHORTS)
-                subs += p
-                pump(subBuf) { if (p.hasMore) p.next() else emptyList() }
-            }
+        val subList = runCatching { Subs.all().take(ShortsDiscover.SUB_SOURCE_CAP) }.getOrDefault(emptyList())
+        for (ch in subList) runCatching {
+            if (ch.url in watchedSet) return@runCatching
+            val p = ShortsTabPager(Repo.channelTab(ch.url, ChannelTabs.SHORTS), ch.url, ch.name)
+            subs += p
+            pump(subBuf) { if (p.hasMore) p.next() else emptyList() }
         }
         } finally {
             sourcesDone = true

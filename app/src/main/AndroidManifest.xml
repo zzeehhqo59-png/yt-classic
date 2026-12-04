@@ -55,5 +55,8 @@
     <receiver android:name=".PlayerOpenReceiver" android:exported="false"/>
     <service android:name=".DownloadService" android:exported="false" android:foregroundServiceType="dataSync"/>
     <service android:name=".PlaybackService" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
+    <receiver android:name=".MediaButtonResume" android:exported="true">
+      <intent-filter><action android:name="android.intent.action.MEDIA_BUTTON"/></intent-filter>
+    </receiver>
   </application>
 </manifest>

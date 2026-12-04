@@ -35,8 +35,15 @@ class PlaybackService : Service() {
         super.onCreate()
         val wm = applicationContext.getSystemService(WIFI_SERVICE) as WifiManager
         wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "ytclassic").also { it.setReferenceCounted(false); it.acquire() }
-        session = MediaSessionCompat(this, "ytclassic").apply { isActive = true }
+        session = MediaSessionCompat(this, "ytclassic").apply {
+            val mb = Intent(Intent.ACTION_MEDIA_BUTTON).setClass(this@PlaybackService, MediaButtonResume::class.java)
+            setMediaButtonReceiver(PendingIntent.getBroadcast(this@PlaybackService, 0, mb,
+                if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0))
+            isActive = true
+        }
         connector = MediaSessionConnector(session).apply {
+            // a STOP from a headset must not wipe the video, so PLAY can still prepare it again
+            setClearMediaItemsOnStop(false)
             setPlayer(PlaybackButtons(Playback.player))
             setMediaMetadataProvider { p ->
                 val it = Playback.state.value.item
@@ -71,11 +78,13 @@ class PlaybackService : Service() {
             .setNotificationListener(object : PlayerNotificationManager.NotificationListener {
                 override fun onNotificationPosted(id: Int, notification: Notification, ongoing: Boolean) {
                     lastNotif = notification
-                    if (ongoing && !foreground) {
+                    // stay foreground while a video is loaded (also paused / ended) so headset PLAY still works
+                    val keep = MediaEnded.keepForeground(Playback.state.value.item != null, ongoing)
+                    if (keep && !foreground) {
                         ServiceCompat.startForeground(this@PlaybackService, id, notification,
                             if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0)
                         foreground = true
-                    } else if (!ongoing && foreground) {
+                    } else if (!keep && foreground) {
                         ServiceCompat.stopForeground(this@PlaybackService, ServiceCompat.STOP_FOREGROUND_DETACH)
                         foreground = false
                     }
@@ -107,7 +116,25 @@ class PlaybackService : Service() {
             .setContentTitle(Playback.state.value.item?.title ?: getString(R.string.app_name)).setSilent(true).build()
         ServiceCompat.startForeground(this, 1001, n, if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0)
         foreground = true
+        if (intent?.action == Intent.ACTION_MEDIA_BUTTON) onMediaButton(intent)
         return START_STICKY
+    }
+
+    /** Media button delivered through [MediaButtonResume] (no live session, e.g. after process death). */
+    private fun onMediaButton(intent: Intent) {
+        @Suppress("DEPRECATION")
+        val ev = intent.getParcelableExtra<android.view.KeyEvent>(Intent.EXTRA_KEY_EVENT) ?: return
+        if (Playback.state.value.item != null) {
+            session.controller.dispatchMediaButtonEvent(ev)
+            return
+        }
+        if (!MediaEnded.isResumeKey(ev.keyCode, ev.action)) {
+            if (ev.action == android.view.KeyEvent.ACTION_UP) stopSelf()
+            return
+        }
+        val last = runCatching { MediaEnded.lastItem(History.recent(20).map { it.video }) }.getOrNull()
+        if (last == null) { stopSelf(); return }
+        Playback.open(last)
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {

@@ -32,6 +32,10 @@ object ShortsTap {
         return Action.TogglePlay
     }
 
+    /** While the clip shows an error, any still tap on the current page retries it (no double-tap wait). */
+    fun retryOnTap(errorShowing: Boolean, isCurrentPage: Boolean, cancelled: Boolean, travelPx: Float, touchSlopPx: Float): Boolean =
+        errorShowing && isCurrentPage && !cancelled && travelPx <= touchSlopPx
+
     fun travel(dx: Float, dy: Float): Float =
         kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
 }

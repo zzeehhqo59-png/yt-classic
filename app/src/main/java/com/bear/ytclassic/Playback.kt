@@ -166,7 +166,8 @@ object Playback {
     /** ⏮: restart the video if it has played a while, else go back to the previous one. */
     fun prev() {
         cancelAutoplay()
-        if (PlaybackNav.shouldRestart(player.currentPosition, back.isNotEmpty())) { player.seekTo(0); return }
+        val ended = player.playbackState == Player.STATE_ENDED
+        if (PlaybackNav.shouldRestart(player.currentPosition, back.isNotEmpty())) { player.seekTo(0); if (ended) player.play(); return }
         PlayQueue.peekPrev()?.let { open(it); return }
         if (back.isEmpty()) return
         goingBack = true

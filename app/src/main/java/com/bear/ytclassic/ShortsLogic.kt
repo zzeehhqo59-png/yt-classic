@@ -81,4 +81,7 @@ object ShortsLogic {
         heights.indexOfFirst { it == autoHeight || it == 0 }.takeIf { it >= 0 }?.let { return it }
         return heights.indexOfLast { it in 1..720 }.takeIf { it >= 0 } ?: 0
     }
+
+    /** After a retry failed again: move on only when a next clip is already in the list. */
+    fun skipAfterRetryFail(index: Int, size: Int): Boolean = index >= 0 && index + 1 < size
 }

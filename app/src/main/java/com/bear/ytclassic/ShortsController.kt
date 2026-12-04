@@ -359,26 +359,24 @@ class ShortsController(
         else ShortsPlayback.retryCurrent { skipToNext() }
     }
 
+    /** Reload failed again: skip only if a next clip exists; otherwise stay on ลองอีกครั้ง and fetch more. */
     private fun skipToNext() {
         val i = pager.currentItem
-        if (i + 1 < adapter.items.size) {
-            pager.setCurrentItem(i + 1, true)
-        } else {
-            loadMore()
-            pager.post {
-                if (pager.currentItem + 1 < adapter.items.size) pager.setCurrentItem(pager.currentItem + 1, true)
-            }
-        }
+        if (ShortsLogic.skipAfterRetryFail(i, adapter.items.size)) pager.setCurrentItem(i + 1, true)
+        else loadMore()
     }
 
     fun warmExtractor() {
-        val url = runCatching {
-            ShortsSaved.visible(
-                ShortsSaved.load(), emptySet(), emptySet(),
-            ).firstOrNull()?.url
-                ?: History.recentShorts(1).firstOrNull()?.url
-        }.getOrNull()
-        ShortsStreamCache.warm(url)
+        val head = runCatching {
+            ShortsSaved.visible(ShortsSaved.load(), emptySet(), emptySet()).take(ShortsStreamCache.PREFETCH)
+        }.getOrDefault(emptyList())
+        if (head.isEmpty()) {
+            ShortsStreamCache.warm(runCatching { History.recentShorts(1).firstOrNull()?.url }.getOrNull())
+            return
+        }
+        ShortsStreamCache.warm(head[0].url)
+        ShortsStreamCache.prefetch(head.drop(1).map { it.url })
+        runCatching { ShortsPlayback.prewarm(root.context, head[0]) }
     }
 
     private fun prefetchInfos() {

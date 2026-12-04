@@ -80,5 +80,5 @@ object ShortsSaved {
     }
 
     fun visible(items: List<VideoItem>, hiddenVideos: Set<String>, hiddenChannels: Set<String>): List<VideoItem> =
-        items.filter { ShortsMixer.allowed(it, hiddenVideos, hiddenChannels) && !ShortsSeen.contains(it.url) }
+        ShortsSpread.spread(items.filter { ShortsMixer.allowed(it, hiddenVideos, hiddenChannels) && !ShortsSeen.contains(it.url) })
 }

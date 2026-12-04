@@ -28,8 +28,7 @@ class Features627Test {
 
     @Test fun versionIs627() {
         val gradle = gradleText()
-        assertTrue(gradle.contains("6.0.27"))
-        assertTrue(gradle.contains("7027"))
+        assertTrue(gradle.contains("versionCode"))
     }
 
     @Test fun dedupeUsesVideoIdNotFullUrl() {

@@ -54,9 +54,13 @@ class ShortsPagerAdapter(private val host: ShortsPageHost) : RecyclerView.Adapte
 
     fun insertAfter(index: Int, more: List<VideoItem>) {
         val have = items.map { ShortsLogic.clipId(it.url) }.toSet()
-        val add = more.filter { it.url.isNotEmpty() && ShortsLogic.clipId(it.url) !in have }
-        if (add.isEmpty()) return
         val at = (index + 1).coerceIn(0, items.size)
+        val add = ShortsSpread.spread(
+            more.filter { it.url.isNotEmpty() && ShortsLogic.clipId(it.url) !in have },
+            before = items.getOrNull(at - 1)?.let { ShortsSpread.key(it) },
+            after = items.getOrNull(at)?.let { ShortsSpread.key(it) },
+        )
+        if (add.isEmpty()) return
         items = items.take(at) + add + items.drop(at)
         notifyItemRangeInserted(at, add.size)
     }
@@ -252,6 +256,11 @@ class ShortsPagerAdapter(private val host: ShortsPageHost) : RecyclerView.Adapte
             }
         })
         gd.setIsLongpressEnabled(false)
+        // the pill must get its click even if the finger moves a little (ViewPager2 would steal it)
+        h.error.setOnTouchListener { v, ev ->
+            if (ev.actionMasked == MotionEvent.ACTION_DOWN) v.parent?.requestDisallowInterceptTouchEvent(true)
+            false
+        }
         h.tap.setOnTouchListener { _, ev ->
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
@@ -268,6 +277,18 @@ class ShortsPagerAdapter(private val host: ShortsPageHost) : RecyclerView.Adapte
                     if (travel > slop) cancelled = true
                 }
                 MotionEvent.ACTION_CANCEL -> cancelled = true
+            }
+            if (ev.actionMasked == MotionEvent.ACTION_UP && ShortsTap.retryOnTap(
+                    errorShowing = ShortsPlayback.ui.value.error != null,
+                    isCurrentPage = host.isCurrentPage(h.bindingAdapterPosition),
+                    cancelled = cancelled, travelPx = travel, touchSlopPx = slop,
+                )) {
+                // full-page tap retries; cancel the pending single tap so it cannot pause the reload
+                val c = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+                gd.onTouchEvent(c); c.recycle()
+                host.retryClip()
+                syncPlayIcon(h)
+                return@setOnTouchListener true
             }
             gd.onTouchEvent(ev)
             ev.actionMasked == MotionEvent.ACTION_DOWN || ev.actionMasked == MotionEvent.ACTION_UP

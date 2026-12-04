@@ -220,6 +220,8 @@ object ShortsPlayback {
         for (k in keys) {
             prepared.remove(k)?.let { ShortsCache.evictInfo(it.info) }
         }
+        // SimpleCache entries of the cached StreamInfo too (watch?v= and /shorts/ share one videoId key)
+        ShortsStreamCache.get(url)?.let { ShortsCache.evictInfo(it) }
         ShortsStreamCache.evict(url)
     }
 
@@ -234,6 +236,24 @@ object ShortsPlayback {
         onRetryFail = onFailSkip
         firstFrame = false
         load(item)
+    }
+
+    /** Reload (retry) of [url] failed again: hand over to the skip rule once. */
+    private fun failRetry(url: String?) {
+        if (url == null || retryOnceUrl != url) return
+        retryOnceUrl = null
+        val skip = onRetryFail
+        onRetryFail = null
+        skip?.invoke()
+    }
+
+    /** Prepare the first clip in the hidden next player before the page binds; bind then swaps it in. */
+    fun prewarm(ctx: Context, item: VideoItem?) {
+        if (item == null || item.url.isEmpty() || currentUrl != null) return
+        ensure(ctx)
+        if (nextUrl == item.url && (nextReady || preloadJob?.isActive == true)) return
+        rememberItem(item)
+        preload(item, isNext = true)
     }
 
     fun pause() {
@@ -268,8 +288,9 @@ object ShortsPlayback {
         rememberItem(item)
         nextItem?.let { rememberItem(it) }
         prevItem?.let { rememberItem(it) }
-        val same = currentUrl == item.url && current?.playerError == null &&
-            (loadJob?.isActive == true || current?.playbackState != Player.STATE_IDLE)
+        // an in-flight load (incl. a retry) must never be cancelled by a rebind
+        val same = currentUrl == item.url && (loadJob?.isActive == true ||
+            (current?.playerError == null && current?.playbackState != Player.STATE_IDLE))
         if (same) {
             current?.playWhenReady = true
             resumeOnVisible = true
@@ -353,8 +374,12 @@ object ShortsPlayback {
                     override fun onRenderedFirstFrame() {
                         if (p === current) {
                             firstFrame = true
+                            if (retryOnceUrl == currentUrl) { retryOnceUrl = null; onRetryFail = null }
                             syncUi()
                         }
+                    }
+                    override fun onPlayerError(error: com.google.android.exoplayer2.PlaybackException) {
+                        if (p === current) failRetry(currentUrl)
                     }
                 })
             }
@@ -462,12 +487,7 @@ object ShortsPlayback {
                 },
                 onFailure = { e ->
                     _ui.value = Ui(playing = false, loading = false, error = Errors.video(e, item), url = item.url)
-                    if (retryOnceUrl == item.url) {
-                        retryOnceUrl = null
-                        val skip = onRetryFail
-                        onRetryFail = null
-                        skip?.invoke()
-                    }
+                    failRetry(item.url)
                 },
             )
         }
@@ -526,10 +546,12 @@ object ShortsPlayback {
 
     private fun syncUi() {
         val p = current
+        // while (re)loading the same clip show the spinner, not a stale error
+        val loadingNow = loadJob?.isActive == true
         _ui.value = Ui(
             playing = p?.playWhenReady == true && (p.isPlaying || p.playbackState == Player.STATE_BUFFERING || p.playbackState == Player.STATE_READY),
-            loading = p == null || p.playbackState == Player.STATE_IDLE || p.playbackState == Player.STATE_BUFFERING,
-            error = p?.playerError?.let { "เล่นคลิปนี้ไม่ได้" },
+            loading = loadingNow || p == null || p.playbackState == Player.STATE_IDLE || p.playbackState == Player.STATE_BUFFERING,
+            error = if (loadingNow) null else p?.playerError?.let { "เล่นคลิปนี้ไม่ได้" },
             url = currentUrl,
             firstFrame = firstFrame && currentUrl != null,
         )

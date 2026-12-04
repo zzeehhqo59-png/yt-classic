@@ -19,6 +19,8 @@ object ShortsDiscover {
     const val RELATED_WAIT_MS = 300L
     /** Brief hold on page 1 so related of his interests can beat watched-channel shorts. */
     const val RELATED_PREF_MS = 1_500L
+    /** Related clips taken from one seed, so one channel's related list cannot fill a page. */
+    const val RELATED_PER_SEED = 2
 
     fun seedUrls(
         current: List<VideoItem>,
@@ -77,6 +79,7 @@ object ShortsDiscover {
         } else {
             mixed += subTake
         }
-        return ShortsLogic.dedupe(mixed)
+        // never two from the same channel in a row; held clips are requeued by the pager
+        return ShortsSpread.spread(ShortsLogic.dedupe(mixed))
     }
 }
