@@ -38,8 +38,6 @@ object ShortsCache {
             .also { factory = it }
     }
 
-    fun bytes(): Long = cache?.cacheSpace ?: 0L
-
     fun evictInfo(info: StreamInfo) {
         val urls = buildList {
             info.videoStreams.forEach { add(it.content) }

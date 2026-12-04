@@ -148,7 +148,6 @@ object Playback {
     /** Videos watched before the current one in this session (for ⏮). */
     private val back = ArrayList<VideoItem>()
     private var goingBack = false
-    fun hasPrev() = back.isNotEmpty() || PlayQueue.peekPrev() != null
     fun relatedItem(): VideoItem? =
         _state.value.info?.relatedItems?.videosOnly()?.firstOrNull { it.unplayableBadge() == null && !it.live && !it.upcoming }
 
