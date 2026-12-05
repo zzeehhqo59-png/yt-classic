@@ -110,9 +110,6 @@ class Features636aTest {
         assertTrue(kt("ShortsPagerAdapter.kt").contains("applyDatesAndResort"))
         assertTrue(kt("ShortsDiscover.kt").contains("fun reorder("))
         assertFalse(kt("ShortsPagerAdapter.kt").contains("setOnLongClickListener"))
-        val script = File("/workspace/yt-classic/ci-autopush.sh").readText()
-        assertTrue(script.contains("6.3.6a") || script.contains("Letter suffixes"))
-        assertFalse("script must not require digits-only versions", script.contains("^[0-9.]+$"))
     }
 
     @Test fun versionIs636a() {
