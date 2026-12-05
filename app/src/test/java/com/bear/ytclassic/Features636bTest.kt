@@ -147,9 +147,8 @@ class Features636bTest {
         assertFalse("c8" in m)
     }
 
-    @Test fun versionIs636b() {
+    @Test fun versionAtLeast636b() {
         val g = File(main.parentFile.parentFile, "build.gradle.kts").readText()
-        assertTrue(g.contains("versionName = \"6.3.6b\""))
-        assertTrue(g.contains("versionCode = 7038"))
+        assertTrue(Regex("versionCode = (\\d+)").find(g)!!.groupValues[1].toInt() >= 7038)
     }
 }

@@ -48,6 +48,11 @@ object SettingsPages {
             "ปิดได้ แต่ยังเปิด Shorts จากแท็บช่องและการค้นหาได้",
             Prefs.showShortsTab,
         ) { Prefs.showShortsTab = it }
+        rows.switch(
+            "แสดงแถวเกี่ยวข้องที่สุด",
+            "แถววิดีโอแนะนำจากช่องที่ติดตาม ด้านบนของแท็บการติดตาม",
+            Prefs.showRelevantRow,
+        ) { Prefs.showRelevantRow = it }
         val pipOk = android.os.Build.VERSION.SDK_INT >= 26
         rows.switch(
             "จอลอย (ภาพซ้อนภาพ)",

@@ -70,7 +70,7 @@ object Recommender {
             val fromChannels = topChannels.map { u ->
                 async { withTimeoutOrNull(12_000) { runCatching { Repo.channelVideos(u).next().take(8) }.getOrNull() } ?: emptyList() }
             }
-            addAll(feed.await().take(150), 0.0)
+            addAll(feed.await().filter { !it.live }.take(150), 0.0) // live-now cards stay in การติดตาม (6.3.7)
             fromChannels.awaitAll().forEach { addAll(it, 0.0) }
             related.awaitAll().forEach { (bonus, l) -> addAll(l, bonus) }
         }
@@ -86,6 +86,28 @@ object Recommender {
         val result = RecScoring.capPerChannel(byNew, { channelKey(it) }, 3, 24).take(60)
         cache = now to result
         result
+    }
+
+    /**
+     * Candidates for the การติดตาม เกี่ยวข้องที่สุด row (6.3.7), scored with the same Home rules ([RecScoring.score]).
+     * Call on IO.
+     */
+    fun subsCandidates(feed: List<VideoItem>, now: Long = System.currentTimeMillis()): SubsRelevant.Input {
+        val hist = History.recent(300)
+        val hidden = HiddenRecs.snapshot()
+        val sig = RecScoring.signals(
+            history = hist.map { RecScoring.Watch(it.video.url, channelKey(it.video), it.count) },
+            ratings = Likes.rated().map { (v, value) -> RecScoring.Rated(v.url, channelKey(v), value) },
+            hiddenVideos = hidden.videos, hiddenChannels = hidden.channels, subscribed = Subs.all().map { it.url }.toHashSet(),
+        )
+        val watched = History.watchedUrls()
+        val progress = History.progressMap()
+        val cands = feed.filter { SubsRelevant.eligible(it) }.mapNotNull { v ->
+            val key = channelKey(v)
+            if (!RecScoring.allowed(v.url, key, sig)) return@mapNotNull null
+            SubsRelevant.Cand(v, key, RecScoring.score((now - v.uploadedMs) / 86_400_000.0, key, 0.0, sig))
+        }
+        return SubsRelevant.Input(cands, watched, progress)
     }
 
     /** First page = recommendations, then trending pages (deduplicated, watched removed). Plain trending if there is nothing to go on. */

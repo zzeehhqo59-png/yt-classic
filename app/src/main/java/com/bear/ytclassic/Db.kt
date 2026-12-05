@@ -235,6 +235,8 @@ object Prefs {
     /** Portrait swipe up / landscape swipe down on the video toggles fullscreen. */
     var swipeFullscreen: Boolean get() = b("swipe_fullscreen", true); set(v) = setB("swipe_fullscreen", v)
     var showShortsTab: Boolean get() = b("show_shorts_tab", true); set(v) = setB("show_shorts_tab", v)
+    /** การติดตาม: the เกี่ยวข้องที่สุด row (6.3.7), on by default. */
+    var showRelevantRow: Boolean get() = b("show_relevant_row", true); set(v) = setB("show_relevant_row", v)
     private fun b(k: String, def: Boolean) = p.getBoolean(k, def)
     private fun setB(k: String, v: Boolean) = p.edit().putBoolean(k, v).apply()
     /** Last time the main player was playing (ms); limits headset / car auto-resume. */

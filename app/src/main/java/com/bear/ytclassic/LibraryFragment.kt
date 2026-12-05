@@ -23,6 +23,9 @@ import kotlinx.coroutines.launch
 
 /** คุณ tab: profile header, history row, คลังวิดีโอ (chips + collection rows), settings. */
 class LibraryFragment : Fragment() {
+    /** คุณ tab tapped again: back to the top (6.3.7). */
+    fun scrollTop() { view?.findViewById<android.widget.ScrollView>(R.id.youScroll)?.scrollToTopFast() }
+
     private val vm: LibraryViewModel by viewModels()
     private val history = YouHistoryAdapter { requireActivity().openVideo(it) }
     private var downloads: LibraryDownloads? = null

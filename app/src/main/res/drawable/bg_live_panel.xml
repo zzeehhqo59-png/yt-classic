@@ -1,0 +1,2 @@
+<!-- 6.3.7 live card: dark grey rounded panel (new-YT reference) -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="#FF272727"/><corners android:radius="16dp"/></shape>

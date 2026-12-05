@@ -14,12 +14,16 @@ import java.io.ObjectOutputStream
 import java.io.Serializable
 import java.util.concurrent.atomic.AtomicInteger
 
-/** Subscriptions feed: latest videos (Videos tab, so no Shorts) of every subscribed channel, newest first. */
+/**
+ * Subscriptions feed: latest videos (Videos tab, so no Shorts) of every subscribed channel, newest first.
+ * 6.3.7: plus streams live right now (Live tab; the Videos tab does not list them), pinned on top ([SubsFeedOrder]).
+ */
 object Feed {
     private class Cache(val time: Long, val urls: Set<String>, val items: ArrayList<VideoItem>) : Serializable
     const val MAX_AGE_MS = 30 * 60 * 1000L
     private const val PER_CHANNEL = 10
     private const val PARALLEL = 6
+    private const val LIVE_PER_CHANNEL = 3
     /** Other uploaders (collabs) whose avatar is fetched per refresh; the rest show no avatar. */
     const val MAX_RESOLVE = 30
 
@@ -45,6 +49,9 @@ object Feed {
             async(Dispatchers.IO) {
                 sem.withPermit {
                     val vids = runCatching { Repo.channelVideos(ch.url).next().take(PER_CHANNEL) }.getOrDefault(emptyList())
+                    val lives = runCatching {
+                        Repo.channelTab(ch.url, org.schabi.newpipe.extractor.channel.tabs.ChannelTabs.LIVESTREAMS).next().filter { it.live }.take(LIVE_PER_CHANNEL)
+                    }.getOrDefault(emptyList())
                     var avatar = ch.avatar
                     if (avatar == null) runCatching {
                         val info = Repo.channel(ch.url)
@@ -52,11 +59,11 @@ object Feed {
                         Subs.update(Channel(ch.url, info.name.ifBlank { ch.name }, avatar, info.subscriberCount))
                     }
                     progress(done.incrementAndGet(), subs.size)
-                    vids.map { v -> ChannelOwner.fillFromSource(v, ch.url, ch.name, avatar) }
+                    (lives + vids).map { v -> ChannelOwner.fillFromSource(v, ch.url, ch.name, avatar) }
                 }
             }
         }.awaitAll()
-        val sorted = lists.flatten().distinctBy { it.url }.sortedByDescending { it.uploadedMs }.take(300)
+        val sorted = SubsFeedOrder.sort(lists.flatten().distinctBy { it.url }).take(300)
         val items = ArrayList(withRealAvatars(sorted, subs))
         withContext(Dispatchers.IO) {
             runCatching {

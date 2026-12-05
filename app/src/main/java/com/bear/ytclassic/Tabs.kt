@@ -26,6 +26,11 @@ class SubsFragment : Fragment() {
     private val channels = ChannelRowAdapter()
     private val header = SubsHeader()
     private lateinit var videos: VideoAdapter
+    /** 6.3.7 sections above the newest uploads ([SubsFeedOrder.ORDER]): live now, then เกี่ยวข้องที่สุด. */
+    private val lives = LiveCardAdapter { requireContext().openVideo(it) }
+    private lateinit var row: SubsRelevantRow
+    private val latestTitle = SectionTitleAdapter("วิดีโอล่าสุด")
+    private var list: RecyclerView? = null
     private var loadedVersion = -1L
     private var job: Job? = null
     private var root: View? = null
@@ -38,9 +43,11 @@ class SubsFragment : Fragment() {
     override fun onViewCreated(view: View, s: Bundle?) {
         root = view
         videos = VideoAdapter(true, showNew = true) { requireContext().openVideo(it) }
+        row = SubsRelevantRow(this, RelevantRowAdapter({ requireContext().openVideo(it) }, { a, v -> row.menu(a, v) }))
         val list = view.findViewById<RecyclerView>(R.id.feed_list)
+        this.list = list
         list.layoutManager = LinearLayoutManager(requireContext())
-        list.adapter = ConcatAdapter(header, videos)
+        list.adapter = ConcatAdapter(header, lives, row.adapter, latestTitle, videos)
         val refresh = view.findViewById<SwipeRefreshLayout>(R.id.refresh)
         refresh.setColorSchemeColors(0xFFFF0000.toInt())
         refresh.setOnRefreshListener { load(force = true) }
@@ -55,7 +62,7 @@ class SubsFragment : Fragment() {
 
     override fun onResume() {
         super.onResume()
-        if (::videos.isInitialized) videos.refreshProgress()
+        if (::videos.isInitialized) { videos.refreshProgress(); row.render() }
         if (!isHidden && loadedVersion != -1L && loadedVersion != Subs.version) load(force = false)
     }
 
@@ -72,7 +79,7 @@ class SubsFragment : Fragment() {
             val subs = withContext(Dispatchers.IO) { Subs.all() }
             showChannels(subs)
             if (subs.isEmpty()) {
-                videos.set(emptyList()); refresh.isRefreshing = false; progress.visibility = View.GONE
+                showFeed(emptyList()); refresh.isRefreshing = false; progress.visibility = View.GONE
                 text.text = "ยังไม่ได้ติดตามช่องใด\n\nกด \"ติดตาม\" ในหน้าวิดีโอหรือหน้าช่อง\nหรือนำเข้าการติดตามจากไฟล์ในการตั้งค่า (แท็บ \"คุณ\" แล้วกดไอคอนเฟืองมุมขวาบน)"
                 retry.visibility = View.GONE; box.visibility = View.VISIBLE
                 return@launch
@@ -80,14 +87,14 @@ class SubsFragment : Fragment() {
             box.visibility = View.GONE
             try {
                 val cached = Feed.cached(requireContext())
-                if (cached != null) videos.set(cached.first)
+                if (cached != null) showFeed(cached.first)
                 if (!force && cached != null && cached.second < Feed.MAX_AGE_MS) return@launch
-                if (videos.items.isEmpty()) { progress.visibility = View.VISIBLE; text.text = "กำลังโหลดวิดีโอจาก ${subs.size} ช่อง…"; retry.visibility = View.GONE; box.visibility = View.VISIBLE }
+                if (feedEmpty()) { progress.visibility = View.VISIBLE; text.text = "กำลังโหลดวิดีโอจาก ${subs.size} ช่อง…"; retry.visibility = View.GONE; box.visibility = View.VISIBLE }
                 else if (!force) refresh.isRefreshing = true
                 val items = Feed.refresh(requireContext()) { done, total ->
                     view.post { if (box.visibility == View.VISIBLE) text.text = "กำลังโหลดวิดีโอ $done/$total ช่อง…" }
                 }
-                videos.set(items)
+                showFeed(items)
                 showChannels(withContext(Dispatchers.IO) { Subs.all() })
                 box.visibility = View.GONE
                 if (items.isEmpty()) {
@@ -96,12 +103,26 @@ class SubsFragment : Fragment() {
             } catch (e: CancellationException) { throw e
             } catch (e: Throwable) {
                 ProblemLog.failure(ProblemLogFormat.KIND_LOAD, "การติดตาม: โหลดวิดีโอ", e)
-                if (videos.items.isEmpty()) { text.text = Errors.list(e); retry.visibility = View.VISIBLE; box.visibility = View.VISIBLE }
+                if (feedEmpty()) { text.text = Errors.list(e); retry.visibility = View.VISIBLE; box.visibility = View.VISIBLE }
             } finally {
                 progress.visibility = View.GONE; refresh.isRefreshing = false
             }
         }
     }
+
+    private fun feedEmpty() = videos.items.isEmpty() && lives.itemCount == 0
+
+    /** Live now on top, then the เกี่ยวข้องที่สุด row (re-picked from these videos), then the newest uploads. */
+    private fun showFeed(items: List<VideoItem>) {
+        val (live, rest) = SubsFeedOrder.sort(items).partition { it.live }
+        lives.set(live)
+        videos.set(rest)
+        latestTitle.visible = rest.isNotEmpty()
+        viewLifecycleOwner.lifecycleScope.launch { row.load(items) }
+    }
+
+    /** Tab tapped again: back to the top (far down: jump, then smooth). */
+    fun scrollTop() { list?.scrollToTopFast() }
 
     private fun showChannels(subs: List<Channel>) {
         subsCount = subs.size

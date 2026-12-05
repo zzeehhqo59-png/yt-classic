@@ -1,0 +1,8 @@
+<!-- 6.3.7 เกี่ยวข้องที่สุด row (0.4.1 design): title + horizontal cards, the next card peeks -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical" android:paddingBottom="8dp">
+  <include layout="@layout/item_section_title"/>
+  <androidx.recyclerview.widget.RecyclerView android:id="@+id/relevantList" android:layout_width="match_parent" android:layout_height="wrap_content"
+      android:paddingStart="12dp" android:paddingEnd="12dp" android:paddingTop="6dp" android:clipToPadding="false" android:overScrollMode="never"/>
+  <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="8dp" android:background="@color/divider"/>
+</LinearLayout>

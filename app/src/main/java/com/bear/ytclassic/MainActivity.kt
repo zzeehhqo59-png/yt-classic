@@ -38,7 +38,7 @@ class MainActivity : YtActivity() {
         val nav = findViewById<BottomNavigationView>(R.id.bottomNav)
         applyShortsTab(nav)
         nav.setOnItemSelectedListener { show(it.itemId); true }
-        nav.setOnItemReselectedListener { if (it.itemId == R.id.nav_home) (supportFragmentManager.findFragmentByTag("home") as? HomeFragment)?.scrollTop() }
+        nav.setOnItemReselectedListener { reselect(it.itemId) }
         if (savedInstanceState == null) show(R.id.nav_home)
         else applyChrome(nav.selectedItemId)
         handleTab(intent)
@@ -70,6 +70,16 @@ class MainActivity : YtActivity() {
     private fun applyShortsTab(nav: BottomNavigationView) {
         nav.menu.findItem(R.id.nav_shorts)?.isVisible = Prefs.showShortsTab
         if (!Prefs.showShortsTab && nav.selectedItemId == R.id.nav_shorts) nav.selectedItemId = R.id.nav_home
+    }
+
+    /** Tap the selected tab again: Home, การติดตาม and คุณ go back to the top (6.3.7). Shorts keeps its clip. */
+    private fun reselect(id: Int) {
+        val fm = supportFragmentManager
+        when (id) {
+            R.id.nav_home -> (fm.findFragmentByTag("home") as? HomeFragment)?.scrollTop()
+            R.id.nav_subs -> (fm.findFragmentByTag("subs") as? SubsFragment)?.scrollTop()
+            R.id.nav_library -> (fm.findFragmentByTag("library") as? LibraryFragment)?.scrollTop()
+        }
     }
 
     /** Done-notification tap plays the file; failures land on การดาวน์โหลด. */
@@ -200,7 +210,7 @@ class HomeFragment : Fragment() {
     /** Leave the "ลองค้นหา" card as soon as there is something to recommend from. */
     private fun recheckEmpty() { val v = view ?: return; if (emptyShown && !isNewUser()) reload(v) }
 
-    fun scrollTop() { if (::list.isInitialized) list.smoothScrollToPosition(0) }
+    fun scrollTop() { if (::list.isInitialized) list.scrollToTopFast() }
 
     private fun reload(view: View, fromSwipe: Boolean = false) {
         job?.cancel()
