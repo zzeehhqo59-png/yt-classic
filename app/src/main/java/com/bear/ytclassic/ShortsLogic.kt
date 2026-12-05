@@ -8,7 +8,8 @@ object ShortsLogic {
     const val EMPTY_MESSAGE = "ยังไม่มี Shorts\nติดตามช่องที่มี Shorts หรือค้นหาคลิป Shorts แล้วเปิดจากผลการค้นหา"
     const val ERROR_MESSAGE = "โหลด Shorts ไม่สำเร็จ"
     const val RETRY_MESSAGE = "โหลด Shorts ไม่สำเร็จ\nตรวจสอบอินเทอร์เน็ตแล้วกดลองอีกครั้ง"
-    const val LOAD_MORE_WHEN_LEFT = 4
+    /** Load more while fewer than this many clips wait after the current one (≥4 from the end). */
+    const val LOAD_MORE_WHEN_LEFT = ShortsAhead.TARGET_AHEAD
     const val SEARCH_ATTEMPTS = 5
     const val PLAYER_ERROR = "เล่นคลิปนี้ไม่ได้"
     /** Shorts players are released after Shorts has been out of view this long. */
@@ -47,7 +48,7 @@ object ShortsLogic {
     }
 
     fun shouldLoadMore(index: Int, size: Int, hasMore: Boolean): Boolean =
-        hasMore && size > 0 && index >= size - LOAD_MORE_WHEN_LEFT
+        size > 0 && ShortsAhead.keepLoading(index, size, hasMore)
 
     /** Round-robin across per-channel pages, dropping non-shorts and duplicate URLs. */
     fun interleave(lists: List<List<VideoItem>>): List<VideoItem> {

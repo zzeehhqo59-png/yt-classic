@@ -44,25 +44,33 @@ class ShortsPagerAdapter(private val host: ShortsPageHost) : RecyclerView.Adapte
     @SuppressLint("NotifyDataSetChanged")
     fun set(list: List<VideoItem>, start: Int) {
         items = list
+        held = emptyList()
         currentIndex = start.coerceIn(0, (list.size - 1).coerceAtLeast(0))
         notifyDataSetChanged()
     }
 
-    fun append(more: List<VideoItem>) {
-        insertAfter(items.lastIndex, more)
-    }
+    fun append(more: List<VideoItem>): Int = insertAfter(items.lastIndex, more)
 
-    fun insertAfter(index: Int, more: List<VideoItem>) {
+    /** Same-channel clips kept back by anti-streak; offered again with the next batch. */
+    private var held: List<VideoItem> = emptyList()
+
+    /** Inserts after [index]; returns how many clips were added. */
+    fun insertAfter(index: Int, more: List<VideoItem>): Int {
         val have = items.map { ShortsLogic.clipId(it.url) }.toSet()
         val at = (index + 1).coerceIn(0, items.size)
-        val add = ShortsSpread.spread(
-            more.filter { it.url.isNotEmpty() && ShortsLogic.clipId(it.url) !in have },
+        val fresh = { list: List<VideoItem> -> list.filter { it.url.isNotEmpty() && ShortsLogic.clipId(it.url) !in have } }
+        val r = ShortsAhead.arrange(
+            fresh(more), fresh(held),
             before = items.getOrNull(at - 1)?.let { ShortsSpread.key(it) },
             after = items.getOrNull(at)?.let { ShortsSpread.key(it) },
+            ahead = ShortsAhead.ahead(currentIndex, items.size),
         )
-        if (add.isEmpty()) return
+        held = r.held
+        val add = r.add
+        if (add.isEmpty()) return 0
         items = items.take(at) + add + items.drop(at)
         notifyItemRangeInserted(at, add.size)
+        return add.size
     }
 
     fun markCurrent(index: Int) { currentIndex = index }

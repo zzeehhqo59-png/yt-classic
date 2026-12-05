@@ -78,22 +78,15 @@ class Features627Test {
     @Test fun feedIsMarkedShortsOnlyNoKeywordOrKioskOrLastResort() {
         val feed = src("java/com/bear/ytclassic/ShortsFeed.kt")
         val disc = src("java/com/bear/ytclassic/ShortsDiscover.kt")
-        assertFalse(feed.contains("HASH_QUERY"))
-        assertFalse(feed.contains("FALLBACK_QUERY"))
-        assertFalse(feed.contains("trendingPager"))
-        // 6.0.30: interest search is allowed, short-form results only
-        assertTrue(feed.contains("ShortsInterest.keep(it)"))
-        assertFalse(disc.contains("HASH_QUERY"))
-        assertFalse(disc.contains("FILL_FILTER"))
+        // 6.3.1: general searches + non-LIVE kiosks, marked short-form only
+        assertTrue(feed.contains("ShortsDiscover.keep(it)"))
+        assertTrue(disc.contains("LIVE_KIOSK"))
         assertFalse(feed.contains("last resort"))
-        assertTrue(feed.contains("watchedChannelUrls"))
-        assertTrue(feed.contains("ChannelTabs.SHORTS"))
         assertTrue(feed.contains("isShort()"))
-        assertTrue(feed.contains("RELATED_PREF_MS"))
-        val related = listOf(clip("https://www.youtube.com/shorts/relclipaaa1", "rel"))
-        val ch = listOf(clip("https://www.youtube.com/shorts/chclipaaaa1", "ch"))
-        val page = ShortsDiscover.composePage(related, emptyList(), emptyList(), ch, emptySet(), emptySet()).items
-        assertEquals("rel", page[0].title)
+        val s = listOf(clip("https://www.youtube.com/shorts/srclipaaaa1", "s"))
+        val k = listOf(clip("https://www.youtube.com/shorts/kiclipaaaa1", "k"))
+        val page = ShortsDiscover.composePage(s, k, emptySet()).items
+        assertEquals("s", page[0].title)
     }
 
     @Test fun retryEvictsPreparedAndErrorIsAboveTap() {
@@ -123,7 +116,6 @@ class Features627Test {
         assertTrue(cache.contains("fun prefetch"))
         assertTrue(cache.contains("fun warm"))
         assertTrue(src("java/com/bear/ytclassic/ShortsPrepare.kt").contains("ShortsStreamCache.getOrFetch"))
-        assertTrue(src("java/com/bear/ytclassic/ShortsFeed.kt").contains("ShortsStreamCache.getOrFetch"))
         val pb = src("java/com/bear/ytclassic/ShortsPlayback.kt")
         assertTrue(pb.contains("onRenderedFirstFrame"))
         assertTrue(pb.contains("firstFrame"))

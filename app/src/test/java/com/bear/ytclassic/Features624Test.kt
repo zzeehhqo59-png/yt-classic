@@ -42,44 +42,6 @@ class Features624Test {
         assertFalse(src("java/com/bear/ytclassic/LibraryModel.kt").contains("ดูแล้ว"))
     }
 
-    @Test fun discoverSeedsPreferCurrentFinishedLikedThenWatched() {
-        val cur = listOf(clip("cur1"))
-        val finished = listOf(clip("fin1"), clip("fin2"))
-        val liked = listOf(clip("like1"))
-        val watched = listOf(clip("cur1"), clip("watch1"), clip("fin1"))
-        val seeds = ShortsDiscover.seedUrls(cur, finished, liked, watched)
-        assertEquals(listOf(
-            "https://www.youtube.com/shorts/cur1",
-            "https://www.youtube.com/shorts/fin1",
-            "https://www.youtube.com/shorts/fin2",
-            "https://www.youtube.com/shorts/like1",
-            "https://www.youtube.com/shorts/watch1",
-        ), seeds)
-        assertTrue(seeds.size <= ShortsDiscover.SEED_CAP)
-    }
-
-    @Test fun discoverSubsStayAMinorityAndSkipSeenHidden() {
-        // 6.0.30: own channels (subscribed + watched) share one 25% pool
-        assertEquals(2, ShortsDiscover.ownQuota(8))
-        assertEquals(1, ShortsDiscover.ownQuota(4))
-        assertTrue(ShortsDiscover.ownQuota(20) <= 5)
-        val related = (1..6).map { clip("r$it", channel = "rel") }
-        val fill = (1..6).map { clip("f$it", channel = "fill") }
-        val subs = (1..8).map { clip("s$it", channel = "sub") }
-        val seen = setOf(related[0].url)
-        val hiddenV = setOf(fill[0].url)
-        val hiddenCh = setOf(Recommender.channelKey(subs[0]))
-        val own = setOf(Recommender.channelKey(fill[1]), Recommender.channelKey(subs[1]))
-        val page = ShortsDiscover.composePage(related, emptyList(), emptyList(), fill + subs, own, seen, hiddenV, hiddenCh).items
-        assertFalse(page.any { it.url == related[0].url })
-        assertFalse(page.any { it.url == fill[0].url })
-        assertFalse(page.any { it.url == subs[0].url })
-        val subCount = page.count { it.channel == "sub" || it.channel == "fill" }
-        assertTrue("own share $subCount in ${page.size}", subCount <= ShortsDiscover.ownQuota(ShortsDiscover.PAGE))
-        assertTrue(page.size <= ShortsDiscover.PAGE)
-        assertEquals(page.size, page.map { it.url }.toSet().size)
-    }
-
     @Test fun captionStyleMapsToExoPlayerEdgeTypes() {
         val opaque = Captions.styleSpec(Captions.BG_OPAQUE)
         assertEquals(0xFF000000.toInt(), opaque.background)

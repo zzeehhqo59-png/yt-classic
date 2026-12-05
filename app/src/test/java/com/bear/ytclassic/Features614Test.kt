@@ -79,11 +79,7 @@ class Features614Test {
     @Test fun feedWiringUsesShuffledMixAndSkipsWatched() {
         val feed = src("java/com/bear/ytclassic/ShortsFeed.kt")
         assertTrue(feed.contains("ShortsDiscover.composePage"))
-        assertTrue(feed.contains("relatedItems"))
-        assertTrue(feed.contains("finishedShorts"))
-        assertTrue(feed.contains("ChannelTabs.SHORTS"))
-        assertTrue(feed.contains("watchedChannelUrls"))
-        assertFalse(feed.contains("trendingPager"))
+        assertTrue(feed.contains("historyIds"))
         assertTrue(src("java/com/bear/ytclassic/ShortsController.kt").contains("ShortsSeen.mark"))
         assertTrue(src("java/com/bear/ytclassic/ShortsController.kt").contains("attachDiscover"))
         val gradle = File(this.main.parentFile.parentFile, "build.gradle.kts").readText()

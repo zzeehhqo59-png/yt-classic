@@ -2,7 +2,6 @@ package com.bear.ytclassic
 
 import android.view.KeyEvent
 import com.google.android.exoplayer2.Player
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -118,52 +117,11 @@ class Features628Test {
     @Test fun composeAndListsUseSpread() {
         val a = (1..6).map { clip("a${it}xxxxxxxxx".take(11), "https://www.youtube.com/channel/UCaaaaaaaaaaaaaaaaaaaaaa", "A") }
         val b = (1..2).map { clip("b${it}xxxxxxxxx".take(11), "https://www.youtube.com/channel/UCbbbbbbbbbbbbbbbbbbbbbb", "B") }
-        val page = ShortsDiscover.composePage(a + b, emptyList(), emptyList(), emptyList(), emptySet(), emptySet()).items
+        val page = ShortsDiscover.composePage(a + b, emptyList(), emptySet()).items
         for (i in 1 until page.size) assertTrue(ShortsSpread.key(page[i]) != ShortsSpread.key(page[i - 1]))
         assertTrue(kt("ShortsSaved.kt").contains("ShortsSpread.spread"))
-        assertTrue(kt("ShortsPagerAdapter.kt").contains("ShortsSpread.spread"))
-        assertTrue(kt("ShortsFeed.kt").contains("RELATED_PER_SEED"))
-        assertEquals(2, ShortsDiscover.RELATED_PER_SEED)
+        assertTrue(kt("ShortsPagerAdapter.kt").contains("ShortsAhead.arrange"))
     }
-
-    @Test fun stampChannelOnTabItems() {
-        val bare = clip("zzzzzzzzzzz")
-        val s = ShortsSpread.stamp(bare, "https://www.youtube.com/channel/UCzzzzzzzzzzzzzzzzzzzzzz", "Z")
-        assertEquals("https://www.youtube.com/channel/UCzzzzzzzzzzzzzzzzzzzzzz", s.channelUrl)
-        assertEquals("Z", s.channel)
-        val own = clip("yyyyyyyyyyy", "https://www.youtube.com/channel/UCyyyyyyyyyyyyyyyyyyyyyy", "Y")
-        assertEquals(own, ShortsSpread.stamp(own, "https://other", "O"))
-    }
-
-    // ---- B4) hardened ChannelTabs.SHORTS ----
-
-    private class FakePager(private val pages: MutableList<() -> List<VideoItem>>) : Pager {
-        override val hasMore get() = pages.isNotEmpty()
-        override suspend fun next(): List<VideoItem> = pages.removeAt(0).invoke()
-    }
-
-    @Test fun tabPagerSurvivesParseFailuresAndSkipsUnplayable() = runBlocking {
-        val ok = clip("okxxxxxxxxx")
-        val members = clip("mmxxxxxxxxx", members = true)
-        val live = clip("lvxxxxxxxxx", live = true)
-        val p = ShortsTabPager(FakePager(mutableListOf(
-            { throw IllegalStateException("members lockup") },
-            { listOf(ok, members, live) },
-            { throw RuntimeException("x") },
-            { throw RuntimeException("y") },
-            { listOf(ok) },
-        )), "https://www.youtube.com/channel/UCzzzzzzzzzzzzzzzzzzzzzz", "Z")
-        assertTrue(p.next().isEmpty())
-        assertTrue(p.hasMore)
-        val page = p.next()
-        assertEquals(listOf(ok.url), page.map { it.url })
-        assertEquals("https://www.youtube.com/channel/UCzzzzzzzzzzzzzzzzzzzzzz", page[0].channelUrl)
-        p.next(); p.next()
-        assertFalse(p.hasMore) // two failures in a row: channel dropped
-        assertTrue(kt("ShortsFeed.kt").contains("ShortsTabPager(Repo.channelTab("))
-    }
-
-    // ---- B2) retry ----
 
     @Test fun retryTapAndSkipRules() {
         assertTrue(ShortsTap.retryOnTap(true, true, false, 2f, 8f))

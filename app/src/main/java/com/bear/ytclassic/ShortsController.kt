@@ -14,11 +14,14 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.schabi.newpipe.extractor.ServiceList
@@ -38,6 +41,7 @@ class ShortsController(
     private val topBar: View = root.findViewById(R.id.shortsTopBar)
     private val muteBtn: ImageButton = root.findViewById(R.id.shortsMute)
     private val adapter = ShortsPagerAdapter(this)
+    private val footer = ShortsFooterAdapter()
     private var feed: Pager? = null
     private var moreJob: Job? = null
     private var tick: Job? = null
@@ -56,13 +60,19 @@ class ShortsController(
     init {
         pager.orientation = ViewPager2.ORIENTATION_VERTICAL
         pager.offscreenPageLimit = 1
-        pager.adapter = adapter
+        pager.adapter = ConcatAdapter(adapter, footer)
         pager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
             override fun onPageScrollStateChanged(state: Int) {
                 if (state != ViewPager2.SCROLL_STATE_IDLE) leftIdle = true
             }
             override fun onPageSelected(position: Int) {
                 lastPageSelectedAt = SystemClock.uptimeMillis()
+                if (ShortsAhead.onFooter(position, adapter.items.size)) {
+                    // end page: stop the clip above, keep fetching; clips arriving continue automatically
+                    ShortsPlayback.pause()
+                    loadMore()
+                    return
+                }
                 adapter.markCurrent(position)
                 bindCurrent()
                 if (ShortsLogic.shouldLoadMore(position, adapter.items.size, feed?.hasMore == true)) loadMore()
@@ -115,6 +125,7 @@ class ShortsController(
             return
         }
         adapter.set(items, index)
+        syncFooter()
         pager.setCurrentItem(index, false)
         pager.post { bindCurrent(); prefetchInfos() }
         if (fromSession) attachDiscover(items)
@@ -164,7 +175,7 @@ class ShortsController(
     /** Fetch a fresh discover page; [append] keeps already-shown (cached) clips on screen. */
     private fun refreshDiscover(append: Boolean) {
         moreJob?.cancel()
-        scope.launch {
+        moreJob = scope.launch {
             try {
                 ShortsFeed.releaseDiscover(feed)
                 val p = ShortsFeed.create(extraSeeds = adapter.items)
@@ -182,7 +193,11 @@ class ShortsController(
                     ShortsSaved.save(ShortsSaved.merge(ShortsSaved.load(), fresh))
                     if (adapter.items.isEmpty()) load(fresh, 0, p)
                     else {
-                        adapter.insertAfter(pager.currentItem, fresh)
+                        val endAt = adapter.items.size
+                        val wasOnFooter = onFooter()
+                        val n = adapter.insertAfter(pager.currentItem.coerceAtMost(adapter.items.lastIndex), fresh)
+                        syncFooter()
+                        if (n > 0 && wasOnFooter) pager.post { pager.setCurrentItem(endAt, false); adapter.markCurrent(endAt); bindCurrent() }
                         setFeed(p)
                         prefetchInfos()
                     }
@@ -194,6 +209,8 @@ class ShortsController(
                 ShortsDbg.log("feed fail ${e.javaClass.simpleName}: ${e.message}")
                 if (adapter.items.isEmpty()) showChrome(loading = false, error = Errors.list(e), empty = false)
             }
+            // after this job ends: top the buffer up (or keep trying on the end page)
+            pager.post { if (onFooter() || ShortsLogic.shouldLoadMore(pager.currentItem, adapter.items.size, feed?.hasMore == true)) loadMore() }
         }
     }
 
@@ -303,6 +320,7 @@ class ShortsController(
                 val key = Recommender.channelKey(item)
                 scope.launch(Dispatchers.IO) { HiddenRecs.hideChannel(key) }
                 adapter.removeWhere { Recommender.channelKey(it) == key }
+                syncFooter()
                 afterHide()
             }
             override fun qualityChanged() {}
@@ -443,26 +461,61 @@ class ShortsController(
         }
     }
 
+    private fun syncFooter() {
+        footer.visible = ShortsAhead.showFooter(adapter.items.size)
+    }
+
+    private fun onFooter() = ShortsAhead.onFooter(pager.currentItem, adapter.items.size)
+
+    /**
+     * Keeps [ShortsAhead.TARGET_AHEAD] clips buffered: loads page after page until enough wait
+     * ahead. On the end page it keeps trying (rebuilding an exhausted feed) so a swipe always
+     * leads somewhere, then moves on to the first new clip.
+     */
     private fun loadMore() {
         val p = feed ?: return
-        if (!p.hasMore || moreJob?.isActive == true) return
+        if (moreJob?.isActive == true) return
+        if (!p.hasMore) {
+            if (onFooter() || adapter.items.isEmpty()) refreshDiscover(append = adapter.items.isNotEmpty())
+            return
+        }
         moreJob = scope.launch {
-            val t0 = SystemClock.elapsedRealtime()
-            val more = runCatching { p.next() }.getOrDefault(emptyList())
-            ShortsDbg.log("feed append size=${more.size} pager=${adapter.items.size + more.size} took=${SystemClock.elapsedRealtime() - t0}ms")
-            val have = adapter.items.map { ShortsLogic.clipId(it.url) }.toSet()
-            val add = more.filter {
-                val id = ShortsLogic.clipId(it.url)
-                it.url.isNotEmpty() && id !in have && !ShortsSeen.contains(it.url)
-            }
-            if (add.isNotEmpty()) {
-                ShortsSaved.save(ShortsSaved.merge(ShortsSaved.load(), add))
-                if (adapter.items.isEmpty()) load(add, 0, p)
-                else {
-                    adapter.append(add)
-                    prefetchInfos()
+            var misses = 0
+            while (isActive && feed === p && p.hasMore &&
+                (onFooter() || ShortsAhead.keepLoading(pager.currentItem, adapter.items.size, true))
+            ) {
+                val t0 = SystemClock.elapsedRealtime()
+                val more = runCatching { p.next() }.getOrDefault(emptyList())
+                val have = adapter.items.map { ShortsLogic.clipId(it.url) }.toSet()
+                val add = more.filter {
+                    val id = ShortsLogic.clipId(it.url)
+                    it.url.isNotEmpty() && id !in have && !ShortsSeen.contains(it.url)
                 }
-            } else if (adapter.items.isEmpty()) {
+                ShortsDbg.log("feed append size=${add.size} pager=${adapter.items.size} took=${SystemClock.elapsedRealtime() - t0}ms")
+                if (add.isNotEmpty()) ShortsSaved.save(ShortsSaved.merge(ShortsSaved.load(), add))
+                val added = when {
+                    add.isEmpty() -> 0
+                    adapter.items.isEmpty() -> { load(add, 0, p); add.size }
+                    else -> {
+                        val endAt = adapter.items.size
+                        val wasOnFooter = onFooter()
+                        val n = adapter.append(add)
+                        syncFooter()
+                        if (n > 0 && wasOnFooter) pager.post { pager.setCurrentItem(endAt, false); adapter.markCurrent(endAt); bindCurrent() }
+                        prefetchInfos()
+                        n
+                    }
+                }
+                if (added > 0) { misses = 0; continue }
+                if (++misses < ShortsAhead.MAX_MISSES) { delay(ShortsDiscover.POLL_MS); continue }
+                if (onFooter()) {
+                    // stuck on the end page: start a fresh feed rather than leave it spinning forever
+                    moreJob = null
+                    refreshDiscover(append = true)
+                }
+                break
+            }
+            if (adapter.items.isEmpty() && feed === p) {
                 showChrome(loading = false, error = ShortsFeed.failMessage() ?: ShortsLogic.RETRY_MESSAGE, empty = false)
             }
         }
