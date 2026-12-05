@@ -39,6 +39,8 @@ class VideoAdapter(
     private val onMore: ((View, VideoItem) -> Unit)? = null,
     /** Playlists keep deleted / private videos (dimmed) even with "ซ่อนวิดีโอที่ดูไม่ได้" on. */
     private val canHide: Boolean = true,
+    /** Home / Subscriptions cards show "ใหม่" for videos uploaded since the previous app open. */
+    private val showNew: Boolean = false,
     private val onClick: (VideoItem) -> Unit,
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
     val items = ArrayList<VideoItem>()
@@ -102,6 +104,7 @@ class VideoAdapter(
         private val more: View? = v.findViewById(R.id.more)
         private val watched: android.widget.ProgressBar? = v.findViewById(R.id.watched)
         private val dlBadge: TextView? = v.findViewById(R.id.dlBadge)
+        private val newBadge: TextView? = v.findViewById(R.id.newBadge)
 
         fun bind(it: VideoItem) {
             more?.setOnClickListener { view -> (onMore ?: { a, b -> a.showVideoMenu(b) })(view, it) }
@@ -109,6 +112,7 @@ class VideoAdapter(
             val p = progress[it.url] ?: 0
             watched?.visibility = if (p > 0 && it.kind == 0) View.VISIBLE else View.GONE
             watched?.progress = p
+            newBadge?.visibility = if (showNew && NewBadge.isNew(it)) View.VISIBLE else View.GONE
             // deleted / private videos stay in the list, dimmed
             itemView.alpha = if (it.unavailable && it.kind == 0) 0.5f else 1f
             if (it.kind != 0) { bindOther(it); return }

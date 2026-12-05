@@ -93,7 +93,7 @@ class Features626Test {
         assertTrue(disc.contains("FIRST_WAIT_MS = 6_000L"))
         assertFalse(disc.contains("FIRST_WAIT_MS = 60_000L"))
         assertFalse(feed.contains("if (pages == 0) emptyList()"))
-        assertTrue(feed.contains("val pick = synchronized(bufLock)"))
+        assertTrue(feed.contains("return synchronized(bufLock)"))
         assertTrue(feed.contains("sourcesDone"))
         assertTrue(feed.contains("!sourcesDone"))
     }

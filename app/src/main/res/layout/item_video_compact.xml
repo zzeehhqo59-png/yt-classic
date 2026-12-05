@@ -8,6 +8,9 @@
         <TextView android:id="@+id/dlBadge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|start"
         android:layout_margin="4dp" android:background="@drawable/bg_badge" android:paddingStart="4dp" android:paddingEnd="4dp" android:paddingTop="1dp" android:paddingBottom="1dp"
         android:textColor="#FFFFFF" android:textSize="10sp" android:textStyle="bold" android:visibility="gone"/>
+    <TextView android:id="@+id/newBadge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="top|start"
+        android:layout_margin="4dp" android:background="@drawable/bg_new_badge" android:paddingStart="5dp" android:paddingEnd="5dp" android:paddingTop="1dp" android:paddingBottom="1dp"
+        android:text="ใหม่" android:textColor="#FFFFFF" android:textSize="10sp" android:textStyle="bold" android:visibility="gone"/>
     <ProgressBar android:id="@+id/watched" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="3dp"
         android:layout_gravity="bottom" android:progressTint="#FF0000" android:progressBackgroundTint="#80FFFFFF" android:max="1000" android:visibility="gone"/>
   </FrameLayout>

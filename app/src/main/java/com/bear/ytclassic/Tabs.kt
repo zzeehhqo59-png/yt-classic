@@ -33,7 +33,7 @@ class SubsFragment : Fragment() {
 
     override fun onViewCreated(view: View, s: Bundle?) {
         root = view
-        videos = VideoAdapter(true) { requireContext().openVideo(it) }
+        videos = VideoAdapter(true, showNew = true) { requireContext().openVideo(it) }
         val list = view.findViewById<RecyclerView>(R.id.feed_list)
         list.layoutManager = LinearLayoutManager(requireContext())
         list.adapter = ConcatAdapter(header, videos)

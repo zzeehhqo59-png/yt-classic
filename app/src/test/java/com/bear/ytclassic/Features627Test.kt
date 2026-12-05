@@ -85,7 +85,7 @@ class Features627Test {
         assertFalse(disc.contains("LIVE_KIOSK"))
         assertFalse(feed.contains("last resort"))
         val s = listOf(clip("https://www.youtube.com/shorts/srclipaaaa1", "s"))
-        val page = ShortsDiscover.roundRobin(listOf(s), emptySet()).items
+        val page = ShortsDiscover.newestFirst(listOf(s), emptySet()).items
         assertEquals("s", page[0].title)
     }
 

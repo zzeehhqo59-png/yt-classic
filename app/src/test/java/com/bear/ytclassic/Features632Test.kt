@@ -21,8 +21,8 @@ class Features632Test {
 
     @Test fun versionIs632() {
         val g = File(main.parentFile.parentFile, "build.gradle.kts").readText()
-        assertTrue(g.contains("versionName = \"6.3.2\""))
-        assertTrue(g.contains("versionCode = 7032"))
+        val code = Regex("versionCode = (\\d+)").find(g)!!.groupValues[1].toInt()
+        assertTrue(code >= 7032)
     }
 
     // ---- A: subscriptions only, round-robin ----
@@ -30,7 +30,7 @@ class Features632Test {
         val a = listOf(clip("a1xxxxxxxxx", "a", 10), clip("a2xxxxxxxxx", "a", 5))
         val b = listOf(clip("b1xxxxxxxxx", "b", 30), clip("b2xxxxxxxxx", "b", 1))
         val c = listOf(clip("c1xxxxxxxxx", "c", 20))
-        val p = ShortsDiscover.roundRobin(listOf(a, b, c), emptySet())
+        val p = ShortsDiscover.newestFirst(listOf(a, b, c), emptySet())
         assertEquals(listOf("b1xxxxxxxxx", "c1xxxxxxxxx", "a1xxxxxxxxx", "b2xxxxxxxxx", "a2xxxxxxxxx"), p.items.map { it.title })
         assertEquals(3, p.channels)
         assertEquals("Shorts หน้า 2: ช่องที่ติดตาม 5 คลิป จาก 3 ช่อง", p.summary(2))
@@ -40,14 +40,14 @@ class Features632Test {
     @Test fun roundRobinSkipsSeenHiddenNonShortsAndCountsThemConsumed() {
         val a = listOf(clip("a1xxxxxxxxx", "a"), clip("a2xxxxxxxxx", "a"), clip("a3xxxxxxxxx", "a", short = false))
         val b = listOf(clip("b1xxxxxxxxx", "b"))
-        val p = ShortsDiscover.roundRobin(listOf(a, b), seen = setOf("a1xxxxxxxxx"), hiddenVideos = setOf(b[0].url))
+        val p = ShortsDiscover.newestFirst(listOf(a, b), seen = setOf("a1xxxxxxxxx"), hiddenVideos = setOf(b[0].url))
         assertEquals(listOf("a2xxxxxxxxx"), p.items.map { it.title })
         assertEquals(listOf(3, 1), p.consumed.toList())
     }
 
     @Test fun roundRobinRespectsPageSizeAndLeavesRest() {
         val buckets = (1..10).map { n -> listOf(clip("c${n}xxxxxxxxxx".take(11), "c$n"), clip("d${n}xxxxxxxxxx".take(11), "c$n")) }
-        val p = ShortsDiscover.roundRobin(buckets, emptySet())
+        val p = ShortsDiscover.newestFirst(buckets, emptySet())
         assertEquals(ShortsDiscover.PAGE, p.items.size)
         assertEquals(8, p.channels)
         assertEquals(ShortsDiscover.PAGE, p.consumed.sum())
@@ -55,7 +55,7 @@ class Features632Test {
 
     @Test fun onlyOneChannelLeftStillShows() {
         val a = (1..3).map { clip("a${it}xxxxxxxxx".take(11), "a") }
-        assertEquals(3, ShortsDiscover.roundRobin(listOf(a), emptySet()).items.size)
+        assertEquals(3, ShortsDiscover.newestFirst(listOf(a), emptySet()).items.size)
     }
 
     @Test fun endModes() {
@@ -72,7 +72,7 @@ class Features632Test {
         val feed = kt("ShortsFeed.kt")
         assertTrue(feed.contains("Subs.all()"))
         assertTrue(feed.contains("ShortsTabPager(Repo.channelTab(ch.url, ChannelTabs.SHORTS)"))
-        assertTrue(feed.contains("ShortsDiscover.roundRobin"))
+        assertTrue(feed.contains("ShortsDiscover.newestFirst"))
         assertFalse(feed.contains("searchPager"))
         assertFalse(feed.contains("kioskList"))
         assertFalse(feed.contains("relatedItems"))

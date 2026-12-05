@@ -2,14 +2,19 @@ package com.bear.ytclassic
 
 /**
  * Pure rules for the Shorts feed (6.3.2): ONLY ChannelTabs.SHORTS of subscribed
- * channels. Round-robin across channels (newest head first), YouTube-marked
- * short-form only, seen and hidden clips skipped, never the same channel twice
- * in a row unless only one channel has clips left.
+ * channels. Newest first across ALL channels (6.3.3), YouTube-marked short-form
+ * only, seen and hidden clips skipped, never the same channel twice in a row
+ * unless only one channel has clips left.
  */
 object ShortsDiscover {
     const val PAGE = 8
-    /** Subscriptions whose Shorts tab is opened per step (more are opened as the buffer runs low). */
+    /** First batch of channels: the first page waits for these (then for at most [FIRST_GRACE_MS]). */
     const val OPEN_BATCH = 8
+    /** After the first clip is ready, wait at most this long for the first batch to be dated. */
+    const val FIRST_GRACE_MS = 2_500L
+    /** Keep inserting fresher clips ahead for at most this many polls ([FRESH_POLL_MS] apart). */
+    const val FRESH_POLLS = 40
+    const val FRESH_POLL_MS = 1_500L
     /** Parallel Shorts-tab fetches. */
     const val PARALLEL = 4
     /** Refill a channel buffer below this many clips (if its tab has more pages). */
@@ -25,30 +30,31 @@ object ShortsDiscover {
         v.url.isNotEmpty() && v.kind == 0 && v.isShortClip() && !v.live && !v.upcoming && v.unplayableBadge() == null
 
     /** [consumed][i] = leading items of bucket i used (picked or skipped as seen / hidden / duplicate). */
-    data class Pick(val items: List<VideoItem>, val consumed: IntArray, val channels: Int) {
+    class Pick(val items: List<VideoItem>, val consumed: IntArray, val channels: Int) {
         fun summary(n: Int): String = "Shorts หน้า $n: ช่องที่ติดตาม ${items.size} คลิป จาก $channels ช่อง"
     }
 
     /**
-     * One page by round-robin over per-channel buckets (each newest first). Each round visits
-     * channels whose next clip is newest first; then anti-streak that never drops clips.
+     * One page, globally newest first across all channel buckets (each bucket in channel-tab order,
+     * newest first). Dated clips come before undated ones; undated ones go in tab order, channels
+     * with fewer picks first. Anti-streak: the next clip of the same channel as the previous one is
+     * swapped for the newest clip of another channel; when only one channel has clips it shows anyway.
+     * [before] = channel key of the clip just before this page. With [newerThan] only dated clips newer
+     * than it are taken and older heads stay in their bucket (used to insert fresh clips ahead).
      */
-    fun roundRobin(
+    fun newestFirst(
         buckets: List<List<VideoItem>>,
         seen: Set<String>,
         hiddenVideos: Set<String> = emptySet(),
         hiddenChannels: Set<String> = emptySet(),
         max: Int = PAGE,
+        before: String? = null,
+        newerThan: Long? = null,
     ): Pick {
         val pos = IntArray(buckets.size)
+        val taken = IntArray(buckets.size)
         val picked = ArrayList<VideoItem>()
         val ids = HashSet<String>()
-        fun ok(v: VideoItem): Boolean {
-            val id = ShortsLogic.clipId(v.url)
-            return keep(v) && id.isNotEmpty() && id !in seen && v.url !in seen &&
-                ShortsMixer.allowed(v, hiddenVideos, hiddenChannels) && ids.add(id)
-        }
-        /** Advance bucket b past unusable items; return its next usable clip (not consumed yet). */
         fun head(b: Int): VideoItem? {
             val list = buckets[b]
             while (pos[b] < list.size) {
@@ -56,22 +62,28 @@ object ShortsDiscover {
                 val id = ShortsLogic.clipId(v.url)
                 val usable = keep(v) && id.isNotEmpty() && id !in seen && v.url !in seen && id !in ids &&
                     ShortsMixer.allowed(v, hiddenVideos, hiddenChannels)
-                if (usable) return v
+                if (usable) return if (newerThan == null || v.uploadedMs > newerThan) v else null
                 pos[b]++
             }
             return null
         }
+        var last = before
         while (picked.size < max) {
-            val round = buckets.indices.mapNotNull { b -> head(b)?.let { b to it } }
-            if (round.isEmpty()) break
-            for ((b, v) in round.sortedByDescending { it.second.uploadedMs }) {
-                if (picked.size >= max) break
-                if (ok(v)) picked += v
-                pos[b]++
-            }
+            val heads = buckets.indices.mapNotNull { b -> head(b)?.let { b to it } }
+            if (heads.isEmpty()) break
+            val order = heads.sortedWith(
+                compareByDescending<Pair<Int, VideoItem>> { it.second.uploadedMs > 0 }
+                    .thenByDescending { it.second.uploadedMs }
+                    .thenBy { taken[it.first] }
+                    .thenBy { it.first },
+            )
+            val (b, v) = order.firstOrNull { (_, c) -> ShortsSpread.key(c).let { k -> k == null || k != last } } ?: order.first()
+            picked += v
+            ids += ShortsLogic.clipId(v.url)
+            pos[b]++; taken[b]++
+            last = ShortsSpread.key(v)
         }
-        val items = ShortsSpread.spread(picked, dropHeld = false)
-        val channels = items.mapNotNull { ShortsSpread.key(it) }.toSet().size
-        return Pick(items, pos, channels)
+        val channels = picked.mapNotNull { ShortsSpread.key(it) }.toSet().size
+        return Pick(picked, pos, channels)
     }
 }

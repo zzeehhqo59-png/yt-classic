@@ -148,6 +148,7 @@ class ShortsPagerAdapter(private val host: ShortsPageHost) : RecyclerView.Adapte
             if (poster == null) h.poster.setImageDrawable(null)
             else h.poster.load(poster)
         }
+        h.newBadge.visibility = if (NewBadge.isNew(item)) View.VISIBLE else View.GONE
         bindChannel(h, item)
         syncActions(h, item)
         syncChrome(h)
@@ -303,6 +304,7 @@ class ShortsPagerAdapter(private val host: ShortsPageHost) : RecyclerView.Adapte
         val poster: ImageView = v.findViewById(R.id.shortsPoster)
         val playerView: StyledPlayerView = v.findViewById(R.id.shortsPlayer)
         val loading: View = v.findViewById(R.id.shortsLoading)
+        val newBadge: View = v.findViewById(R.id.shortsNew)
         val error: TextView = v.findViewById(R.id.shortsError)
         val play: View = v.findViewById(R.id.shortsPlay)
         val tap: View = v.findViewById(R.id.shortsTap)

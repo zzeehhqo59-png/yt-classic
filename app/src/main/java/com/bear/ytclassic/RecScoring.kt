@@ -55,6 +55,33 @@ object RecScoring {
         return out.toList()
     }
 
+    /** Start of the calendar day of [ms] in [zone] (the same-day tiebreak window). */
+    fun dayOf(ms: Long, zone: java.time.ZoneId): Long =
+        java.time.Instant.ofEpochMilli(ms).atZone(zone).toLocalDate().toEpochDay()
+
+    /**
+     * First-page order (6.3.3): newest upload first; [score] only breaks ties within the same calendar
+     * day (device zone), then exact upload time. Items without an upload time ([uploadedMs] <= 0)
+     * go to the end, ordered by score.
+     */
+    fun <T> newestFirst(items: List<T>, uploadedMs: (T) -> Long, score: (T) -> Double, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): List<T> {
+        val (dated, undated) = items.partition { uploadedMs(it) > 0 }
+        return dated.sortedWith(
+            compareByDescending<T> { dayOf(uploadedMs(it), zone) }.thenByDescending(score).thenByDescending { uploadedMs(it) },
+        ) + undated.sortedByDescending(score)
+    }
+
+    /** At most [perChannel] items per channel among the first [window]; the overflow follows in order. */
+    fun <T> capPerChannel(list: List<T>, key: (T) -> String, perChannel: Int = 3, window: Int = 24): List<T> {
+        val out = ArrayList<T>(); val rest = ArrayList<T>(); val per = HashMap<String, Int>()
+        for (v in list) {
+            val k = key(v)
+            if (out.size < window && (per[k] ?: 0) >= perChannel) { rest.add(v); continue }
+            per.merge(k, 1, Int::plus); out.add(v)
+        }
+        return out + rest
+    }
+
     fun allowed(url: String, channelKey: String, s: Signals): Boolean =
         url !in s.hiddenVideos && url !in s.dislikedVideos && channelKey !in s.hiddenChannels
 

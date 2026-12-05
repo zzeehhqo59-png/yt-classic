@@ -27,6 +27,7 @@ object ShortsSaved {
                 put("durationSec", v.durationSec)
                 put("views", v.views)
                 put("age", v.age)
+                put("uploadedMs", v.uploadedMs)
             })
         }
         return a.toString()
@@ -51,6 +52,7 @@ object ShortsSaved {
                     durationSec = o.optLong("durationSec"),
                     views = o.optLong("views"),
                     age = o.optString("age"),
+                    uploadedMs = o.optLong("uploadedMs"),
                     live = false,
                     upcoming = false,
                     members = false,

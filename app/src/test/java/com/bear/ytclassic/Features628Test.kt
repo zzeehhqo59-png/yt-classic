@@ -118,7 +118,7 @@ class Features628Test {
     @Test fun composeAndListsUseSpread() {
         val a = (1..6).map { clip("a${it}xxxxxxxxx".take(11), "https://www.youtube.com/channel/UCaaaaaaaaaaaaaaaaaaaaaa", "A") }
         val b = (1..2).map { clip("b${it}xxxxxxxxx".take(11), "https://www.youtube.com/channel/UCbbbbbbbbbbbbbbbbbbbbbb", "B") }
-        val page = ShortsDiscover.roundRobin(listOf(a.take(3), b), emptySet()).items
+        val page = ShortsDiscover.newestFirst(listOf(a.take(3), b), emptySet()).items
         for (i in 1 until page.size) assertTrue(ShortsSpread.key(page[i]) != ShortsSpread.key(page[i - 1]))
         assertTrue(kt("ShortsSaved.kt").contains("ShortsSpread.spread"))
         assertTrue(kt("ShortsPagerAdapter.kt").contains("ShortsAhead.arrange"))

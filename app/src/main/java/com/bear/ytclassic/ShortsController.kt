@@ -138,7 +138,35 @@ class ShortsController(
     private fun setFeed(pagerSrc: Pager?) {
         if (feed !== pagerSrc) ShortsFeed.releaseDiscover(feed)
         feed = pagerSrc
-        if (pagerSrc != null) ShortsFeed.startDiscoverRelated(pagerSrc)
+        if (pagerSrc != null) { ShortsFeed.startDiscoverRelated(pagerSrc); watchFresh(pagerSrc) }
+    }
+
+    private var freshJob: Job? = null
+
+    /** While channels are still being fetched / dated, put clips newer than the queue right after the current one. */
+    private fun watchFresh(p: Pager) {
+        freshJob?.cancel()
+        freshJob = scope.launch {
+            var polls = 0
+            while (isActive && feed === p) {
+                insertFresh(p)
+                if (!ShortsFeed.settling(p) || ++polls >= ShortsDiscover.FRESH_POLLS) break
+                delay(ShortsDiscover.FRESH_POLL_MS)
+            }
+            if (isActive && feed === p) insertFresh(p)
+        }
+    }
+
+    private suspend fun insertFresh(p: Pager) {
+        val cur = pager.currentItem
+        val first = adapter.items.getOrNull(cur + 1) ?: return
+        val fresh = withContext(Dispatchers.IO) { ShortsFeed.takeNewer(p, first.uploadedMs) }
+        if (fresh.isEmpty() || feed !== p) return
+        // the user may have swiped meanwhile: insert after wherever they are now, never before it
+        val at = pager.currentItem.coerceIn(0, adapter.items.lastIndex)
+        ShortsSaved.save(ShortsSaved.merge(ShortsSaved.load(), fresh))
+        val n = adapter.insertAfter(at, fresh)
+        if (n > 0) { syncFooter(); prefetchInfos(); pager.post { bindCurrent() } } // new neighbour to warm
     }
 
     /** After opened clips (search / channel / history), continue with the discover feed. */
@@ -150,6 +178,7 @@ class ShortsController(
             val p = runCatching { ShortsFeed.create(extraSeeds = opened) }.getOrNull() ?: return@launch
             ShortsFeed.startDiscoverRelated(p)
             feed = p
+            watchFresh(p)
             ShortsDbg.log("attachDiscover opened=${opened.size} pager=${adapter.items.size}")
             if (ShortsLogic.shouldLoadMore(pager.currentItem, adapter.items.size, p.hasMore)) loadMore()
         }

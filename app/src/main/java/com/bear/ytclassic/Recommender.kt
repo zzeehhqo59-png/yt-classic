@@ -55,6 +55,7 @@ object Recommender {
         coroutineScope {
             val feed = async {
                 if (subs.isEmpty()) emptyList()
+                else if (force) withTimeoutOrNull(20_000) { runCatching { Feed.refresh(c) { _, _ -> } }.getOrNull() } ?: Feed.cached(c)?.first ?: emptyList()
                 else Feed.cached(c)?.first ?: withTimeoutOrNull(20_000) { runCatching { Feed.refresh(c) { _, _ -> } }.getOrNull() } ?: emptyList()
             }
             val seeds = RecScoring.relatedSeeds(hist.map { it.video.url }, rated.filter { it.second == Likes.LIKE }.map { it.first.url }, sig)
@@ -74,20 +75,15 @@ object Recommender {
             related.awaitAll().forEach { (bonus, l) -> addAll(l, bonus) }
         }
 
+        // 6.3.3: newest upload first; the taste score only breaks ties within one calendar day
         val scored = cands.values.map { cd ->
             val v = cd.v
             val ageDays = if (v.uploadedMs > 0) (now - v.uploadedMs) / 86_400_000.0 else 30.0
             v to RecScoring.score(ageDays, channelKey(v), cd.bonus, sig)
-        }.sortedByDescending { it.second }.map { it.first }
-
-        // variety: at most 3 videos per channel among the first 24
-        val out = ArrayList<VideoItem>(); val rest = ArrayList<VideoItem>(); val per = HashMap<String, Int>()
-        for (v in scored) {
-            val k = channelKey(v)
-            if (out.size < 24 && (per[k] ?: 0) >= 3) { rest.add(v); continue }
-            per.merge(k, 1, Int::plus); out.add(v)
         }
-        val result = (out + rest).take(60)
+        val byNew = RecScoring.newestFirst(scored, { it.first.uploadedMs }, { it.second }).map { it.first }
+        // variety: at most 3 videos per channel among the first 24
+        val result = RecScoring.capPerChannel(byNew, { channelKey(it) }, 3, 24).take(60)
         cache = now to result
         result
     }

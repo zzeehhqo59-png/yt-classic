@@ -15,6 +15,7 @@ class App : Application(), SingletonImageLoader.Factory {
         ProblemLog.init(this)
         NewPipe.init(DownloaderImpl.init(), Localization("th", "TH"), ContentCountry("TH"))
         Prefs.init(this)
+        NewBadge.onAppStart()
         Prefs.applyTheme()
         Db.init(this)
         runCatching { Downloads.fixInterrupted() }
@@ -22,8 +23,8 @@ class App : Application(), SingletonImageLoader.Factory {
         Playback.init(this)
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             private var started = 0
-            override fun onActivityStarted(a: android.app.Activity) { if (started++ == 0) Playback.onAppVisible(true) }
-            override fun onActivityStopped(a: android.app.Activity) { if (--started == 0 && !a.isChangingConfigurations) Playback.onAppVisible(false) }
+            override fun onActivityStarted(a: android.app.Activity) { if (started++ == 0) { NewBadge.onForeground(); Playback.onAppVisible(true) } }
+            override fun onActivityStopped(a: android.app.Activity) { if (--started == 0 && !a.isChangingConfigurations) { NewBadge.onBackground(); Playback.onAppVisible(false) } }
             override fun onActivityCreated(a: android.app.Activity, b: android.os.Bundle?) {}
             override fun onActivityResumed(a: android.app.Activity) {}
             override fun onActivityPaused(a: android.app.Activity) {}
