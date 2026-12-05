@@ -222,7 +222,8 @@ class ShortsPagerAdapter(private val host: ShortsPageHost) : RecyclerView.Adapte
         val show = current && !ShortsPlayback.isPlaying() && ShortsPlayback.ui.value.error == null && !ShortsPlayback.ui.value.loading
         val ui = ShortsPlayback.ui.value
         h.play.visibility = if (show) View.VISIBLE else View.GONE
-        h.loading.visibility = if (current && ui.loading && !ui.firstFrame) View.VISIBLE else View.GONE
+        // never under the retry pill (offline: spinner and pill overlapped)
+        h.loading.visibility = if (current && ui.loading && !ui.firstFrame && ui.error == null) View.VISIBLE else View.GONE
         h.error.visibility = if (current && ui.error != null) View.VISIBLE else View.GONE
         // poster covers the player until THIS clip has drawn its first frame (and on any error)
         h.poster.visibility = if (ShortsLogic.showVideo(current, ui.firstFrame, ui.error, ui.url, h.item?.url)) View.GONE else View.VISIBLE

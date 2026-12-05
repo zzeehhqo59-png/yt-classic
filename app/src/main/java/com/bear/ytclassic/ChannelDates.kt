@@ -14,7 +14,8 @@ import java.time.OffsetDateTime
  * is kept. The cache is bounded by channels and entries, so memory stays small.
  */
 object ChannelDates {
-    const val MAX_CHANNELS = 64
+    /** Every subscription's feed is read ahead (rotation), so the cache holds about all of them. */
+    const val MAX_CHANNELS = 256
     const val MAX_ENTRIES = 30
     const val MAX_BYTES = 192 * 1024
     const val TTL_MS = 15L * 60_000L
@@ -25,6 +26,17 @@ object ChannelDates {
     const val REASON_NO_UC = "no UC id"
     const val REASON_COOLDOWN = "cooldown"
     const val REASON_OTHER = "other"
+    /** Feed fine but with no entries / with none of this channel's listed Shorts (not failures). */
+    const val KIND_EMPTY = "ฟีดว่าง"
+    const val KIND_UNCOVERED = "ฟีดไม่ครอบคลุม"
+
+    /** null = dates found; else [KIND_EMPTY], [KIND_UNCOVERED] or the failure reason. */
+    fun kind(o: Outcome, matched: Int): String? = when {
+        o.reason != null -> o.reason
+        o.dates.isEmpty() -> KIND_EMPTY
+        matched == 0 -> KIND_UNCOVERED
+        else -> null
+    }
     fun reasonHttp(code: Int) = "HTTP $code"
 
     data class Outcome(val dates: Map<String, Long>, val reason: String?)
@@ -99,12 +111,14 @@ object ChannelDates {
             ?: Regex("HTTP (\\d{3})").find(m)?.groupValues?.get(1)?.toIntOrNull()
     }
 
-    /** สำเร็จ X ช่อง · ล้มเหลว Y ช่อง (reason ×N · …) */
-    fun formatStats(success: Int, reasons: Map<String, Int>): String {
+    /** สำเร็จ X ช่อง · [ฟีดว่าง A ช่อง · ฟีดไม่ครอบคลุม B ช่อง ·] ล้มเหลว Y ช่อง (reason ×N · …) */
+    fun formatStats(success: Int, all: Map<String, Int>): String {
+        val notFail = listOf(KIND_EMPTY, KIND_UNCOVERED).mapNotNull { k -> all[k]?.takeIf { it > 0 }?.let { "$k $it ช่อง · " } }
+        val reasons = all.filterKeys { it != KIND_EMPTY && it != KIND_UNCOVERED }
         val fail = reasons.values.sum()
         val body = if (fail == 0) "ล้มเหลว 0 ช่อง"
         else "ล้มเหลว $fail ช่อง (${reasons.entries.sortedBy { it.key }.joinToString(" · ") { (k, n) -> if (n == 1) k else "$k ×$n" }})"
-        return "Shorts ฟีดวันลง: สำเร็จ $success ช่อง · $body"
+        return "Shorts ฟีดวันลง: สำเร็จ $success ช่อง · ${notFail.joinToString("")}$body"
     }
 
     /** videoId -> published epoch ms of a channel's newest uploads; empty if unavailable. Never throws. */

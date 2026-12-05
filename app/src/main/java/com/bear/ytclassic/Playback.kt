@@ -46,6 +46,8 @@ object Playback {
 
     private lateinit var app: Context
     private val scope = MainScope()
+    /** History reads/writes off the main thread, one at a time so a save and the next resume read stay in order. */
+    private val dbIo = Dispatchers.IO.limitedParallelism(1)
     private val handler = Handler(Looper.getMainLooper())
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state
@@ -109,7 +111,7 @@ object Playback {
                         if (s == Player.STATE_READY && _state.value.loading) _state.value = _state.value.copy(loading = false)
                         if (s == Player.STATE_READY && System.currentTimeMillis() - lastRetryAt > 60_000) retries = 0
                         if (s == Player.STATE_ENDED) {
-                            _state.value.item?.let { val d = p.duration; if (d > 0) History.updatePosition(it.url, d, d) }
+                            _state.value.item?.let { val d = p.duration; if (d > 0) scope.launch(dbIo) { History.updatePosition(it.url, d, d) } }
                             if (SleepTimer.onVideoEnded()) return
                             offerAutoplay()
                         }
@@ -249,7 +251,8 @@ object Playback {
         val it = _state.value.item ?: return
         if (live || qualities.isEmpty() || player.playbackState == Player.STATE_ENDED) return
         val pos = player.currentPosition
-        if (pos > 0) History.updatePosition(it.url, pos, player.duration.coerceAtLeast(0))
+        val dur = player.duration.coerceAtLeast(0)
+        if (pos > 0) scope.launch(dbIo) { History.updatePosition(it.url, pos, dur) }
     }
 
     /** Video ended: cancel the countdown, rewind and play. Returns false when it has not ended. */
@@ -273,10 +276,10 @@ object Playback {
         player.stop(); player.clearMediaItems()
         qualities = emptyList(); current = -1; subtitles = emptyList(); audioTracks = emptyList(); currentAudio = null; live = false
         _state.value = State(item = item, loading = true)
-        History.record(item)
         runCatching { ContextCompat.startForegroundService(app, Intent(app, PlaybackService::class.java)) }
         loadJob = scope.launch {
             try {
+                withContext(dbIo) { History.record(item) }
                 val info = Repo.stream(item.url)
                 live = info.streamType == StreamType.LIVE_STREAM || info.streamType == StreamType.AUDIO_LIVE_STREAM
                 val short = item.shortForm || info.isShortFormContent || item.url.contains("/shorts/")
@@ -286,7 +289,7 @@ object Playback {
                     thumb = item.thumb ?: info.thumbnails.pick(360), durationSec = if (info.duration > 0) info.duration else item.durationSec,
                     live = live, shortForm = short,
                 )
-                withContext(Dispatchers.IO) { History.updateMeta(item.url, full.channelUrl, full.avatar, full.durationSec, full.title, shortForm = short) }
+                withContext(dbIo) { History.updateMeta(item.url, full.channelUrl, full.avatar, full.durationSec, full.title, shortForm = short) }
                 qualities = buildQualities(info)
                 // the extractor now lists only TTML links; YouTube serves the same captions as WebVTT with fmt=vtt
                 subtitles = info.subtitles.filter { it.isUrl && (it.format == MediaFormat.VTT || (it.format == MediaFormat.TTML && it.content.contains("fmt=ttml"))) }
@@ -302,7 +305,7 @@ object Playback {
                 }
                 Availability.clear(item.url)
                 val def = defaultIndex()
-                val saved = if (live) 0 else History.position(item.url)
+                val saved = if (live) 0 else withContext(dbIo) { History.position(item.url) }
                 val durMs = full.durationSec * 1000
                 play(def, WatchProgress.resumeAt(saved, durMs))
             } catch (e: CancellationException) { throw e
@@ -384,11 +387,11 @@ object Playback {
         qualities = listOf(Quality("ไฟล์ที่ดาวน์โหลด", 0) { factory.createMediaSource(MediaItem.fromUri(uri)) })
         current = 0
         _state.value = State(item = item, loading = true)
-        History.record(item)
         runCatching { ContextCompat.startForegroundService(app, Intent(app, PlaybackService::class.java)) }
-        val saved = History.position(item.url)
-        val durMs = item.durationSec * 1000
-        play(0, WatchProgress.resumeAt(saved, durMs))
+        loadJob = scope.launch {
+            val saved = withContext(dbIo) { History.record(item); History.position(item.url) }
+            play(0, WatchProgress.resumeAt(saved, item.durationSec * 1000))
+        }
     }
 
     fun close() {

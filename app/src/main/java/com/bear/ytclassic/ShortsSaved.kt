@@ -12,6 +12,8 @@ object ShortsSaved {
     const val KEY = "shorts_discover_batch_v2"
     private const val OLD_KEY = "shorts_discover_batch"
     const val CAP = 32
+    /** A saved clip older than this is not used to start the tab (6.3.6b: no stale first clip). */
+    const val MAX_AGE_DAYS = 14L
 
     fun encode(items: List<VideoItem>): String {
         val a = JSONArray()
@@ -28,6 +30,7 @@ object ShortsSaved {
                 put("views", v.views)
                 put("age", v.age)
                 put("uploadedMs", v.uploadedMs)
+                if (v.sortMs > 0) put("sortMs", v.sortMs)
             })
         }
         return a.toString()
@@ -53,6 +56,7 @@ object ShortsSaved {
                     views = o.optLong("views"),
                     age = o.optString("age"),
                     uploadedMs = o.optLong("uploadedMs"),
+                    sortMs = o.optLong("sortMs"),
                     live = false,
                     upcoming = false,
                     members = false,
@@ -85,6 +89,19 @@ object ShortsSaved {
         return out.values.take(CAP)
     }
 
-    fun visible(items: List<VideoItem>, hiddenVideos: Set<String>, hiddenChannels: Set<String>): List<VideoItem> =
-        ShortsSpread.spread(items.filter { ShortsMixer.allowed(it, hiddenVideos, hiddenChannels) && !ShortsSeen.contains(it.url) })
+    fun visible(
+        items: List<VideoItem>, hiddenVideos: Set<String>, hiddenChannels: Set<String>, nowMs: Long = System.currentTimeMillis(),
+    ): List<VideoItem> = ShortsSpread.spread(
+        items.filter { ShortsMixer.allowed(it, hiddenVideos, hiddenChannels) && !ShortsSeen.contains(it.url) && fresh(it, nowMs) },
+    )
+
+    /** Undated clips are kept (their age is unknown); dated ones only within [MAX_AGE_DAYS]. */
+    fun fresh(v: VideoItem, nowMs: Long): Boolean = v.uploadedMs <= 0 || nowMs - v.uploadedMs < MAX_AGE_DAYS * 86_400_000L
+
+    /** Remove one clip (it keeps failing) from the saved batch. */
+    fun drop(url: String) {
+        val id = ShortsLogic.clipId(url)
+        if (id.isEmpty()) return
+        save(load().filter { ShortsLogic.clipId(it.url) != id })
+    }
 }

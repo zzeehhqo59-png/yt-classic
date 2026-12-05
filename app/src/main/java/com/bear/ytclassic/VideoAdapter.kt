@@ -13,6 +13,13 @@ import coil3.load
 import coil3.request.crossfade
 import coil3.request.transformations
 import coil3.transform.CircleCropTransformation
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Short UI jobs of list adapters (progress reload); each job is cancelled by the next one. */
+private val uiScope = MainScope()
 
 class RatioImageView @JvmOverloads constructor(c: Context, a: AttributeSet? = null) : AppCompatImageView(c, a) {
     override fun onMeasure(w: Int, h: Int) {
@@ -50,10 +57,15 @@ class VideoAdapter(
     private fun visible(l: List<VideoItem>) = if (hiding) l.filter { it.unplayableBadge() == null } else l
     /** url -> watched fraction (0..1000), shown as a red bar on the thumbnail. */
     var progress: Map<String, Int> = emptyMap()
+    private var progressJob: kotlinx.coroutines.Job? = null
+    /** Reads the watch progress on IO (no SQLite on the main thread), then redraws. */
     fun refreshProgress() {
-        progress = History.progressMap()
-        if (hiding != (canHide && Prefs.hideUnplayable)) { hiding = canHide && Prefs.hideUnplayable; items.clear(); items.addAll(visible(raw)); notifyDataSetChanged() }
-        else notifyItemRangeChanged(0, items.size)
+        progressJob?.cancel()
+        progressJob = uiScope.launch {
+            progress = withContext(Dispatchers.IO) { runCatching { History.progressMap() }.getOrDefault(progress) }
+            if (hiding != (canHide && Prefs.hideUnplayable)) { hiding = canHide && Prefs.hideUnplayable; items.clear(); items.addAll(visible(raw)); notifyDataSetChanged() }
+            else notifyItemRangeChanged(0, items.size)
+        }
     }
     var loadingMore = false
         set(v) {

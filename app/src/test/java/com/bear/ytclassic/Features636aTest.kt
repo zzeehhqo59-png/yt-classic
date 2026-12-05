@@ -103,7 +103,7 @@ class Features636aTest {
 
     @Test fun wiring() {
         val feed = kt("ShortsFeed.kt")
-        assertTrue(feed.contains("ShortsDiscover.firstPageReady"))
+        assertTrue(feed.contains("ShortsDiscover.firstPageEnough")) // 6.3.6b: waits for a mix of channels
         assertTrue(feed.contains("Shorts ฟีดวันลง") || feed.contains("formatStats") || feed.contains("logFeed()"))
         assertTrue(feed.contains("applyCachedDates"))
         assertTrue(kt("ShortsController.kt").contains("applyDatesAndResort"))
@@ -112,9 +112,9 @@ class Features636aTest {
         assertFalse(kt("ShortsPagerAdapter.kt").contains("setOnLongClickListener"))
     }
 
-    @Test fun versionIs636a() {
+    @Test fun versionAtLeast636a() {
         val g = File(main.parentFile.parentFile, "build.gradle.kts").readText()
-        assertTrue(g.contains("versionName = \"6.3.6a\""))
-        assertTrue(g.contains("versionCode = 7037"))
+        val code = Regex("versionCode = (\\d+)").find(g)!!.groupValues[1].toInt()
+        assertTrue(code >= 7037)
     }
 }

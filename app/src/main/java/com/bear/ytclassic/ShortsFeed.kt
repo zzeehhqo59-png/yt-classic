@@ -81,8 +81,12 @@ object ShortsFeed {
  * [takeNewer] hands out clips newer than a given time so the controller can insert them ahead.
  */
 class DiscoverShortsPager(private val seen: MutableSet<String>) : Pager {
-    private class Src(val pager: Pager, val channelUrl: String) {
+    private class Src(val pager: Pager, val ch: Channel) {
+        val channelUrl get() = ch.url
         val buf = ArrayList<VideoItem>()
+        /** Clips of this channel handed out this turn ([ShortsDiscover.CHANNEL_CAP]); undated clips estimated so far. */
+        @Volatile var taken = 0
+        @Volatile var ranked = 0
         @Volatile var fetching = false
         /** First page fetched (or failed) and dated. */
         @Volatile var done = false
@@ -93,9 +97,14 @@ class DiscoverShortsPager(private val seen: MutableSet<String>) : Pager {
     private val open = java.util.concurrent.CopyOnWriteArrayList<Src>()
     private var opened = 0
     private val bufLock = Any()
+    /** retire + open as ONE step (6.3.6b): two callers at once opened 2 x OPEN_MAX tabs. */
+    private val slotLock = Any()
+    /** No tab opens until the scout had its moment to rank channels. */
+    @Volatile private var openReady = false
     private val gate = Semaphore(ShortsDiscover.PARALLEL)
     private var job = SupervisorJob()
     private var scope = CoroutineScope(job + Dispatchers.IO)
+    private var scout = ShortsScout(scope)
     private var started = false
     @Volatile private var sourcesDone = false
     /** null until the subscription list is read. */
@@ -108,7 +117,9 @@ class DiscoverShortsPager(private val seen: MutableSet<String>) : Pager {
     private val feedCounted = HashSet<String>()
     private var feedSuccess = 0
     private val feedReasons = LinkedHashMap<String, Int>()
-    private var lastFeedLog: String? = null
+    private var feedEntries = 0
+    private var feedMatched = 0
+    @Volatile private var feedLogged = false
 
     /** Channels are still being fetched / dated: fresher clips may still turn up. */
     val settling: Boolean get() = !sourcesDone || queue.isNotEmpty() || open.any { !it.done }
@@ -117,6 +128,8 @@ class DiscoverShortsPager(private val seen: MutableSet<String>) : Pager {
         if (job.isCancelled) {
             job = SupervisorJob()
             scope = CoroutineScope(job + Dispatchers.IO)
+            scout = ShortsScout(scope)
+            openReady = false
             started = false
         }
         if (started) return
@@ -126,7 +139,10 @@ class DiscoverShortsPager(private val seen: MutableSet<String>) : Pager {
             try {
                 val subs = runCatching { Subs.all() }.getOrDefault(emptyList())
                 hasSubs = subs.isNotEmpty()
+                scout.start(subs)
                 queue.addAll(subs)
+                scout.awaitFirst(subs.size)
+                openReady = true
                 refill()
             } finally {
                 sourcesDone = true
@@ -138,27 +154,35 @@ class DiscoverShortsPager(private val seen: MutableSet<String>) : Pager {
 
     /** Opens queued channels while fewer than [ShortsDiscover.OPEN_MAX] tabs are open. */
     private fun openMore() {
+        if (!openReady) return
         repeat(ShortsDiscover.toOpen(open.size, queue.size)) {
-            val ch = queue.pollFirst() ?: return
+            val ch = scout.pollBest(queue) ?: return
             runCatching {
-                open += Src(ShortsTabPager(Repo.channelTab(ch.url, ChannelTabs.SHORTS), ch.url, ch.name), ch.url)
+                open += Src(ShortsTabPager(Repo.channelTab(ch.url, ChannelTabs.SHORTS), ch.url, ch.name), ch)
                 opened++
             }.onFailure { ShortsFeed.lastFail = it }
         }
     }
 
-    /** A tab whose first page is done and whose buffer is drained is closed while other channels wait. */
+    /**
+     * While other channels wait, a tab is closed when its buffer is drained, or when it reached
+     * [ShortsDiscover.CHANNEL_CAP] clips this turn (then it queues again, behind channels with no turn yet).
+     */
     private fun retire() {
         if (queue.isEmpty()) return
         synchronized(bufLock) {
-            for (s in open) if (s.done && !s.fetching && s.buf.isEmpty()) open.remove(s)
+            for (s in open) {
+                if (!s.done || s.fetching) continue
+                val capped = s.taken >= ShortsDiscover.CHANNEL_CAP
+                if (s.buf.isEmpty() || capped) open.remove(s)
+                if (capped && (s.buf.isNotEmpty() || s.pager.hasMore)) queue.addLast(s.ch)
+            }
         }
     }
 
     /** Fetches every open channel's first page, and the next page of channels running low. */
     private fun refill() {
-        retire()
-        openMore()
+        synchronized(slotLock) { retire(); openMore() }
         for (s in open) {
             val low = synchronized(bufLock) { s.buf.size < ShortsDiscover.CHANNEL_LOW }
             if (s.fetching || !s.pager.hasMore || (s.done && (!low || queue.isNotEmpty()))) continue
@@ -166,14 +190,16 @@ class DiscoverShortsPager(private val seen: MutableSet<String>) : Pager {
             scope.launch {
                 try {
                     gate.withPermit {
-                        // first page + channel uploads feed (for dates) together; undated if the feed fails
-                        val (raw, outcome) = kotlinx.coroutines.coroutineScope<Pair<List<VideoItem>, ChannelDates.Outcome?>> {
-                            val d = if (s.done) null else async { ChannelDates.forChannel(s.channelUrl) }
+                        // page + channel uploads feed (for dates) together; later pages hit the feed cache
+                        val (raw, outcome) = kotlinx.coroutines.coroutineScope<Pair<List<VideoItem>, ChannelDates.Outcome>> {
+                            val d = async { ChannelDates.forChannel(scout.feedFor(s.channelUrl)) }
                             val page = s.pager.next().filter { ShortsDiscover.keep(it) }
-                            page to d?.await()
+                            page to d.await()
                         }
-                        if (outcome != null) noteFeed(s.channelUrl, outcome)
-                        val batch = ChannelDates.apply(raw, outcome?.dates ?: emptyMap())
+                        val dated = ChannelDates.apply(raw, outcome.dates)
+                        if (!s.done) noteFeed(s.channelUrl, outcome, dated.count { it.uploadedMs > 0 })
+                        val batch = ShortsDiscover.estimate(dated, outcome.dates, s.ranked)
+                        s.ranked += batch.size
                         synchronized(bufLock) {
                             val have = s.buf.map { ShortsLogic.clipId(it.url) }.toSet()
                             s.buf.addAll(batch.filter { ShortsLogic.clipId(it.url) !in have })
@@ -199,6 +225,8 @@ class DiscoverShortsPager(private val seen: MutableSet<String>) : Pager {
 
     private fun pending(): Boolean = buffered() > 0
 
+    private fun withClips(): Int = synchronized(bufLock) { open.count { it.buf.isNotEmpty() } }
+
     private fun firstBatchDone(): Boolean = open.take(ShortsDiscover.OPEN_BATCH).all { it.done }
 
     override val hasMore get() =
@@ -212,7 +240,10 @@ class DiscoverShortsPager(private val seen: MutableSet<String>) : Pager {
             val p = ShortsDiscover.newestFirst(
                 srcs.map { it.buf.toList() }, seen, hidden.first, hidden.second, before = before, newerThan = newerThan,
             )
-            srcs.forEachIndexed { i, s -> repeat(minOf(p.consumed[i], s.buf.size)) { s.buf.removeAt(0) } }
+            srcs.forEachIndexed { i, s ->
+                repeat(minOf(p.consumed[i], s.buf.size)) { s.buf.removeAt(0) }
+                s.taken += p.picked[i]
+            }
             p
         }
     }
@@ -240,9 +271,9 @@ class DiscoverShortsPager(private val seen: MutableSet<String>) : Pager {
             if (remaining > 0 && !pending()) {
                 withTimeoutOrNull(minOf(remaining, 400)) { while (!pending() && isActive) delay(50) }
             }
-            // page 0: at most DATE_WAIT_MS for RSS dates; show immediately if dates already cached / resolved
+            // page 0: wait for a mix (several channels or many clips; clips arrive already dated), at most FIRST_MAX_WAIT_MS
             val waited = if (firstClipAt == 0L) 0L else now - firstClipAt
-            val ready = pages > 0 || ShortsDiscover.firstPageReady(pending(), firstBatchDone(), waited)
+            val ready = pages > 0 || ShortsDiscover.firstPageEnough(withClips(), buffered(), firstBatchDone(), waited)
             if (ready || now >= deadline) {
                 val pick = take(lastKey, null)
                 pick.items.forEach { seen.add(ShortsLogic.clipId(it.url)) }
@@ -265,7 +296,13 @@ class DiscoverShortsPager(private val seen: MutableSet<String>) : Pager {
         if (logged >= 3) return
         logged++
         val dated = pick.items.count { it.uploadedMs > 0 }
-        runCatching { ProblemLog.info(pick.summary(pages) + " · รู้เวลาอัปโหลด $dated · ช่องที่เปิด ${open.size} (เปิดแล้ว $opened, รอ ${queue.size})") }
+        val (entries, matched) = synchronized(feedLock) { feedEntries to feedMatched }
+        runCatching {
+            ProblemLog.info(
+                pick.summary(pages) + " · รู้เวลาอัปโหลด $dated · ช่องที่เปิด ${open.size} (เปิดแล้ว $opened, รอ ${queue.size})" +
+                    " · ฟีด $entries รายการ ตรงกับคลิป $matched",
+            )
+        }
         logFeed()
     }
 
@@ -282,22 +319,24 @@ class DiscoverShortsPager(private val seen: MutableSet<String>) : Pager {
         return all
     }
 
-    private fun noteFeed(channelUrl: String, o: ChannelDates.Outcome) {
+    private fun noteFeed(channelUrl: String, o: ChannelDates.Outcome, matched: Int) {
         val key = ChannelDates.channelId(channelUrl) ?: channelUrl
         synchronized(feedLock) {
             if (!feedCounted.add(key)) return
-            if (o.reason == null) feedSuccess++
-            else feedReasons[o.reason] = (feedReasons[o.reason] ?: 0) + 1
+            feedEntries += o.dates.size
+            feedMatched += matched
+            val kind = ChannelDates.kind(o, matched)
+            if (kind == null) feedSuccess++ else feedReasons[kind] = (feedReasons[kind] ?: 0) + 1
         }
     }
 
+    /** The feed stats line, ONCE per session, when every opened channel is done (6.3.6b: no log flooding). */
     private fun logFeed() {
+        if (feedLogged || open.isEmpty() || open.any { !it.done }) return
         val (ok, reasons) = synchronized(feedLock) { feedSuccess to LinkedHashMap(feedReasons) }
         if (ok == 0 && reasons.isEmpty()) return
-        val line = ChannelDates.formatStats(ok, reasons)
-        if (line == lastFeedLog) return
-        lastFeedLog = line
-        runCatching { ProblemLog.info(line) }
+        feedLogged = true
+        runCatching { ProblemLog.info(ChannelDates.formatStats(ok, reasons)) }
     }
 }
 

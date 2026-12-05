@@ -402,6 +402,7 @@ object ShortsPlayback {
                     override fun onPlayerError(error: com.google.android.exoplayer2.PlaybackException) {
                         if (p === current) {
                             ProblemLog.failure(ProblemLogFormat.KIND_PLAY, "Shorts: เล่นคลิป (${error.errorCodeName})", error, ShortsLogic.failDetail(currentUrl, error.errorCodeName))
+                            ShortsErrors.note(currentUrl, error)
                             failRetry(currentUrl)
                         }
                     }
@@ -515,6 +516,7 @@ object ShortsPlayback {
                     loadError = item.url to msg
                     _ui.value = Ui(playing = false, loading = false, error = msg, url = item.url)
                     ProblemLog.failure(ProblemLogFormat.KIND_LOAD, "Shorts: โหลดคลิป", e, ShortsLogic.failDetail(item.url, msg))
+                    ShortsErrors.note(item.url, e)
                     failRetry(item.url)
                 },
             )

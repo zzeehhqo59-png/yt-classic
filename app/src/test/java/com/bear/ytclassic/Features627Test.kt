@@ -46,9 +46,9 @@ class Features627Test {
     @Test fun seenPersistsByVideoIdAndCaps() {
         assertEquals(2000, ShortsSeen.CAP)
         val ids = (1..3).map { "id%011d".format(it) }
-        val raw = ShortsSeen.encode(ids)
-        assertEquals(ids, ShortsSeen.decode(raw))
-        val over = ShortsSeen.decode(ShortsSeen.encode((1..2010).map { "x%010d".format(it) }))
+        val raw = ShortsSeen.encode(ids.associateWith { 100L })
+        assertEquals(ids, ShortsSeen.decode(raw, 100L).keys.toList())
+        val over = ShortsSeen.decode(ShortsSeen.encode((1..2010).map { "x%010d".format(it) }.associateWith { 100L }), 100L)
         assertEquals(2010, over.size)
         val src = src("java/com/bear/ytclassic/ShortsSeen.kt")
         assertTrue(src.contains("shorts_seen_ids"))

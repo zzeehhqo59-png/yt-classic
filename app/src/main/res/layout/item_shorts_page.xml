@@ -169,8 +169,9 @@
         android:textStyle="bold"
         android:visibility="gone"/>
 
+    <!-- wrap_content row: a long name shrinks (weight) so the follow pill always stays fully visible -->
     <LinearLayout
-        android:layout_width="match_parent"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical">
@@ -186,6 +187,7 @@
           android:id="@+id/shortsName"
           android:layout_width="wrap_content"
           android:layout_height="wrap_content"
+          android:layout_weight="1"
           android:layout_marginStart="10dp"
           android:layout_marginEnd="8dp"
           android:ellipsize="end"
@@ -208,6 +210,9 @@
           android:paddingTop="4dp"
           android:paddingBottom="4dp"
           android:text="ติดตาม"
+          android:maxLines="1"
+          android:singleLine="true"
+          android:ellipsize="end"
           android:textColor="#FFFFFFFF"
           android:textSize="13sp"
           android:textStyle="bold"/>

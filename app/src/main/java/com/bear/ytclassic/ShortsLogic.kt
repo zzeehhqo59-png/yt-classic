@@ -14,6 +14,13 @@ object ShortsLogic {
     const val PLAYER_ERROR = "เล่นคลิปนี้ไม่ได้"
     /** Shorts players are released after Shorts has been out of view this long. */
     const val IDLE_RELEASE_MS = 60_000L
+    /** Comments sheets kept in memory (fetched only when opened). */
+    const val COMMENTS_KEEP = 4
+
+    /** Access-ordered map that drops the least recently used entry above [max]. */
+    fun <K, V> lru(max: Int): MutableMap<K, V> = object : LinkedHashMap<K, V>(max + 1, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?) = size > max
+    }
 
     /** Error pill text: a failed info load wins over a player error; none while (re)loading. */
     fun uiError(loadingNow: Boolean, loadError: String?, playerError: Boolean): String? =

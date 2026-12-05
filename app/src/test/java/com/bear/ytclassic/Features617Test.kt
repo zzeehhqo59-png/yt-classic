@@ -68,7 +68,9 @@ class Features617Test {
         assertTrue(act.contains("btnSettings"))
         assertTrue(act.contains("View.VISIBLE"))
         // Gear is hidden unless the คุณ tab is selected.
-        assertTrue(act.contains("id == R.id.nav_library"))
+        // 6.3.6b: decided by TabChrome (behaviour tested in Features636bTest)
+        assertTrue(act.contains("TabChrome(R.id.nav_shorts, R.id.nav_library)"))
+        assertTrue(src("java/com/bear/ytclassic/TabChrome.kt").contains("gear = id == libraryId"))
         val xml = layout("activity_main.xml")
         assertTrue(xml.contains("btnSettings"))
         assertTrue(xml.contains("android:visibility=\"gone\""))

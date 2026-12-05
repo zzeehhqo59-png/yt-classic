@@ -54,7 +54,7 @@ class SettingsActivity : YtActivity() {
         super.onCreate(savedInstanceState)
         edgeToEdge(lightBars = true)
         setContentView(R.layout.activity_settings)
-        attachPlayerUi()
+        attachPlayerUi(miniBar = false)
         findViewById<View>(R.id.root).padForSystemBars()
         page = savedInstanceState?.getString(KEY_PAGE) ?: SettingsPages.HOME
         titleView = findViewById(R.id.settings_title)

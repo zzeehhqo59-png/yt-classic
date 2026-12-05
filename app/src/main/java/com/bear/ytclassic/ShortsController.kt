@@ -56,7 +56,8 @@ class ShortsController(
     private var firstFrameAt = 0L
     private var playAt = 0L
     private var feedTapAt = 0L
-    private val commentsCache = HashMap<String, CommentsInfo>()
+    /** Comments are fetched only when the sheet is opened (6.3.6b); the last few stay for reopening. */
+    private val commentsCache = ShortsLogic.lru<String, CommentsInfo>(ShortsLogic.COMMENTS_KEEP)
 
     init {
         pager.orientation = ViewPager2.ORIENTATION_VERTICAL
@@ -454,21 +455,9 @@ class ShortsController(
         val prevItem = adapter.items.getOrNull(index - 1)
         ShortsPlayback.bind(holder.playerView, item, nextItem, prevItem)
         adapter.refresh(item)
-        prefetchComments(item)
         startTick()
         startUi()
         syncMute()
-    }
-
-    private fun prefetchComments(item: VideoItem) {
-        if (commentsCache.containsKey(item.url)) return
-        scope.launch {
-            val info = withContext(Dispatchers.IO) {
-                runCatching { CommentsInfo.getInfo(ServiceList.YouTube, item.url) }.getOrNull()
-            } ?: return@launch
-            commentsCache[item.url] = info
-            adapter.setCommentCount(item.url, info.commentsCount.toLong())
-        }
     }
 
     private fun startUi() {

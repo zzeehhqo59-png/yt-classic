@@ -28,8 +28,38 @@ object Subs {
 
     fun count(): Int = helper.readableDatabase.rawQuery("SELECT COUNT(*) FROM subs", null).use { it.moveToFirst(); it.getInt(0) }
 
-    fun isSubscribed(url: String): Boolean = helper.readableDatabase
-        .rawQuery("SELECT 1 FROM subs WHERE url=?", arrayOf(normalize(url))).use { it.moveToFirst() }
+    /** Subscribed urls in memory (6.3.6b): rows call [isSubscribed] while binding, so no SQLite there after [warm]. */
+    @Volatile private var urls: Set<String>? = null
+
+    fun isSubscribed(url: String): Boolean = (urls ?: loadUrls()).contains(normalize(url))
+
+    private fun loadUrls(): Set<String> = helper.readableDatabase.rawQuery("SELECT url FROM subs", null).use { c ->
+        buildSet { while (c.moveToNext()) add(c.getString(0)) }
+    }.also { urls = it }
+
+    /** Call on IO at start so the first [isSubscribed] on the main thread is a memory read. */
+    fun warm() { if (urls == null) loadUrls() }
+
+    /**
+     * Stored @handle / custom url -> canonical /channel/UC… (needed for Shorts upload dates). One network
+     * lookup per channel, then the subscription row is rewritten. Call on IO. Null if it cannot be resolved.
+     */
+    fun canonicalize(url: String): String? {
+        if (ChannelDates.channelId(url) != null) return url
+        val uc = runCatching { org.schabi.newpipe.extractor.channel.ChannelInfo.getInfo(ServiceList.YouTube, url).url }
+            .getOrNull()?.let { normalize(it) }?.takeIf { ChannelDates.channelId(it) != null } ?: return null
+        runCatching { replaceUrl(url, uc) }
+        return uc
+    }
+
+    private fun replaceUrl(old: String, new: String) {
+        val db = helper.writableDatabase
+        val clash = db.rawQuery("SELECT 1 FROM subs WHERE url=?", arrayOf(new)).use { it.moveToFirst() }
+        if (clash) db.delete("subs", "url=?", arrayOf(old))
+        else db.update("subs", ContentValues().apply { put("url", new) }, "url=?", arrayOf(old))
+        urls = null
+        version++
+    }
 
     /** @return true if newly added */
     fun add(ch: Channel): Boolean {
@@ -38,7 +68,7 @@ object Subs {
             put("subscribers", ch.subscribers); put("added", System.currentTimeMillis())
         }
         val ok = helper.writableDatabase.insertWithOnConflict("subs", null, v, SQLiteDatabase.CONFLICT_IGNORE) != -1L
-        if (ok) version++
+        if (ok) { urls = urls?.plus(normalize(ch.url)); version++ }
         return ok
     }
 
@@ -51,6 +81,7 @@ object Subs {
 
     fun remove(url: String) {
         helper.writableDatabase.delete("subs", "url=?", arrayOf(normalize(url)))
+        urls = urls?.minus(normalize(url))
         version++
     }
 

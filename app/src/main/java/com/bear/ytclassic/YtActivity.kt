@@ -7,9 +7,10 @@ import androidx.appcompat.app.AppCompatActivity
 
 /** Host screens that can show the watch overlay and the mini bar, and that may enter PiP. */
 open class YtActivity : AppCompatActivity() {
-    fun attachPlayerUi() {
+    /** [miniBar] false: a screen without the mini bar (Settings: it must not cover the settings rows). */
+    fun attachPlayerUi(miniBar: Boolean = true) {
         WatchLayer.attach(this)
-        MiniPlayerBar.attach(this)
+        if (miniBar) MiniPlayerBar.attach(this)
         ScreenAwake.bind(this)
     }
 

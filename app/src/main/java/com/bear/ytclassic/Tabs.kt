@@ -16,8 +16,10 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** การติดตาม tab: subscribed channels row + newest videos from all of them. */
 class SubsFragment : Fragment() {
@@ -27,6 +29,8 @@ class SubsFragment : Fragment() {
     private var loadedVersion = -1L
     private var job: Job? = null
     private var root: View? = null
+    /** Shown in the header; read on IO with the list (no SQLite on the main thread). */
+    private var subsCount = 0
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, s: Bundle?): View =
         inflater.inflate(R.layout.fragment_list, container, false)
@@ -64,18 +68,16 @@ class SubsFragment : Fragment() {
         val progress = view.findViewById<View>(R.id.progress)
         job?.cancel()
         loadedVersion = Subs.version
-        val subs = Subs.all()
-        channels.set(subs)
-        header.visible = subs.isNotEmpty()
-        if (header.visible) header.notifyItemChanged(0)
-        if (subs.isEmpty()) {
-            videos.set(emptyList()); refresh.isRefreshing = false; progress.visibility = View.GONE
-            text.text = "ยังไม่ได้ติดตามช่องใด\n\nกด \"ติดตาม\" ในหน้าวิดีโอหรือหน้าช่อง\nหรือนำเข้าการติดตามจากไฟล์ในการตั้งค่า (ไอคอนเฟืองมุมขวาบน)"
-            retry.visibility = View.GONE; box.visibility = View.VISIBLE
-            return
-        }
-        box.visibility = View.GONE
         job = viewLifecycleOwner.lifecycleScope.launch {
+            val subs = withContext(Dispatchers.IO) { Subs.all() }
+            showChannels(subs)
+            if (subs.isEmpty()) {
+                videos.set(emptyList()); refresh.isRefreshing = false; progress.visibility = View.GONE
+                text.text = "ยังไม่ได้ติดตามช่องใด\n\nกด \"ติดตาม\" ในหน้าวิดีโอหรือหน้าช่อง\nหรือนำเข้าการติดตามจากไฟล์ในการตั้งค่า (แท็บ \"คุณ\" แล้วกดไอคอนเฟืองมุมขวาบน)"
+                retry.visibility = View.GONE; box.visibility = View.VISIBLE
+                return@launch
+            }
+            box.visibility = View.GONE
             try {
                 val cached = Feed.cached(requireContext())
                 if (cached != null) videos.set(cached.first)
@@ -86,7 +88,7 @@ class SubsFragment : Fragment() {
                     view.post { if (box.visibility == View.VISIBLE) text.text = "กำลังโหลดวิดีโอ $done/$total ช่อง…" }
                 }
                 videos.set(items)
-                channels.set(Subs.all())
+                showChannels(withContext(Dispatchers.IO) { Subs.all() })
                 box.visibility = View.GONE
                 if (items.isEmpty()) {
                     text.text = "โหลดวิดีโอจากช่องที่ติดตามไม่ได้"; retry.visibility = View.VISIBLE; box.visibility = View.VISIBLE
@@ -101,17 +103,24 @@ class SubsFragment : Fragment() {
         }
     }
 
-    private fun manageSubs() {
+    private fun showChannels(subs: List<Channel>) {
+        subsCount = subs.size
+        channels.set(subs)
+        header.visible = subs.isNotEmpty()
+        if (header.visible) header.notifyItemChanged(0)
+    }
+
+    private fun manageSubs() = viewLifecycleOwner.lifecycleScope.launch {
         val ctx = requireContext()
-        val list = Subs.all()
-        if (list.isEmpty()) return
+        val list = withContext(Dispatchers.IO) { Subs.all() }
+        if (list.isEmpty()) return@launch
         AlertDialog.Builder(ctx)
             .setTitle("ช่องที่ติดตาม")
             .setItems(list.map { it.name }.toTypedArray()) { _, w ->
                 val ch = list[w]
                 AlertDialog.Builder(ctx).setItems(arrayOf("เปิดช่อง", "เลิกติดตาม")) { _, a ->
                     if (a == 0) ctx.openChannel(ch.url, ch.name, ch.avatar)
-                    else { Subs.remove(ch.url); load(force = false) }
+                    else lifecycleScope.launch { withContext(Dispatchers.IO) { Subs.remove(ch.url) }; load(force = false) }
                 }.setNegativeButton("ยกเลิก", null).show()
             }.setNegativeButton("ปิด", null).show()
     }
@@ -130,7 +139,7 @@ class SubsFragment : Fragment() {
             return object : RecyclerView.ViewHolder(v) {}
         }
         override fun onBindViewHolder(h: RecyclerView.ViewHolder, position: Int) {
-            val n = Subs.count()
+            val n = subsCount
             h.itemView.findViewById<TextView>(R.id.subsTitle).text = "ช่องที่ติดตาม ($n)"
         }
     }

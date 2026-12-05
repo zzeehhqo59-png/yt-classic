@@ -30,13 +30,60 @@ object ShortsDiscover {
     /** First network page: show whatever arrived (1 clip is enough); then error + retry. */
     const val FIRST_WAIT_MS = 6_000L
     const val POLL_MS = 300L
+    /** Clips of one channel per session before it gives its slot to the next channel (6.3.6b rotation). */
+    const val CHANNEL_CAP = 6
+    /** First page: wait until this many channels have clips, or [FIRST_MIN_CLIPS] clips, or [FIRST_MAX_WAIT_MS]. */
+    const val FIRST_MIN_CHANNELS = 3
+    const val FIRST_MIN_CLIPS = 24
+    const val FIRST_MAX_WAIT_MS = 3_000L
+    /** Uploads feeds read ahead to choose which channels open first, and how long the first open waits for them. */
+    const val SCOUT_PARALLEL = 6
+    const val SCOUT_WAIT_MS = 1_500L
+    /** Undated clip estimate: this much older per tab position than the channel's oldest feed entry. */
+    const val RANK_STEP_MS = 60_000L
+
+    /** Time used for newest-first: the upload time, else the estimate ([VideoItem.sortMs]), else 0 (last). */
+    fun sortKey(v: VideoItem): Long = if (v.uploadedMs > 0) v.uploadedMs else v.sortMs
+
+    /**
+     * Undated clips of one channel get an estimate just older than the channel's oldest feed entry
+     * (they are not in the 15 newest uploads, so they are older), stepping back by tab position from
+     * [startRank]. uploadedMs stays 0, so no date is shown. Unchanged when the feed has no entries.
+     */
+    fun estimate(items: List<VideoItem>, dates: Map<String, Long>, startRank: Int = 0): List<VideoItem> {
+        val oldest = dates.values.minOrNull() ?: return items
+        var rank = startRank
+        return items.map { v -> if (v.uploadedMs > 0 || v.sortMs > 0) v else v.copy(sortMs = oldest - (++rank) * RANK_STEP_MS) }
+    }
+
+    /**
+     * Index of the queued channel to open next: fewest [turns] first (a capped channel goes behind the
+     * ones that had no turn yet), then the newest known upload, then queue order (unknown = 0).
+     */
+    fun pickNext(newest: List<Long?>, turns: List<Int> = List(newest.size) { 0 }): Int {
+        var best = 0
+        for (i in 1 until newest.size) {
+            val t = turns.getOrElse(i) { 0 }; val bt = turns.getOrElse(best) { 0 }
+            if (t < bt || (t == bt && (newest[i] ?: 0L) > (newest[best] ?: 0L))) best = i
+        }
+        return best
+    }
+
+    /** First page has enough to be a mix of channels (or waited long enough). */
+    fun firstPageEnough(channelsWithClips: Int, clips: Int, batchDone: Boolean, waitedMs: Long): Boolean = when {
+        clips == 0 -> false
+        batchDone -> true
+        channelsWithClips >= FIRST_MIN_CHANNELS || clips >= FIRST_MIN_CLIPS -> true
+        else -> waitedMs >= FIRST_MAX_WAIT_MS
+    }
 
     /** YouTube-marked short-form (reel item / /shorts/ url), playable, not live. */
     fun keep(v: VideoItem): Boolean =
         v.url.isNotEmpty() && v.kind == 0 && v.isShortClip() && !v.live && !v.upcoming && v.unplayableBadge() == null
 
     /** [consumed][i] = leading items of bucket i used (picked or skipped as seen / hidden / duplicate). */
-    class Pick(val items: List<VideoItem>, val consumed: IntArray, val channels: Int) {
+    /** [picked][i] = items taken from bucket i (for the per-channel cap). */
+    class Pick(val items: List<VideoItem>, val consumed: IntArray, val channels: Int, val picked: IntArray = IntArray(consumed.size)) {
         fun summary(n: Int): String = "Shorts หน้า $n: ช่องที่ติดตาม ${items.size} คลิป จาก $channels ช่อง"
     }
 
@@ -68,7 +115,7 @@ object ShortsDiscover {
                 val id = ShortsLogic.clipId(v.url)
                 val usable = keep(v) && id.isNotEmpty() && id !in seen && v.url !in seen && id !in ids &&
                     ShortsMixer.allowed(v, hiddenVideos, hiddenChannels)
-                if (usable) return if (newerThan == null || v.uploadedMs > newerThan) v else null
+                if (usable) return if (newerThan == null || v.uploadedMs > newerThan) v else null // fresh = real dates only
                 pos[b]++
             }
             return null
@@ -78,8 +125,8 @@ object ShortsDiscover {
             val heads = buckets.indices.mapNotNull { b -> head(b)?.let { b to it } }
             if (heads.isEmpty()) break
             val order = heads.sortedWith(
-                compareByDescending<Pair<Int, VideoItem>> { it.second.uploadedMs > 0 }
-                    .thenByDescending { it.second.uploadedMs }
+                compareByDescending<Pair<Int, VideoItem>> { sortKey(it.second) > 0 }
+                    .thenByDescending { sortKey(it.second) }
                     .thenBy { taken[it.first] }
                     .thenBy { it.first },
             )
@@ -90,7 +137,7 @@ object ShortsDiscover {
             last = ShortsSpread.key(v)
         }
         val channels = picked.mapNotNull { ShortsSpread.key(it) }.toSet().size
-        return Pick(picked, pos, channels)
+        return Pick(picked, pos, channels, taken)
     }
 
     /**

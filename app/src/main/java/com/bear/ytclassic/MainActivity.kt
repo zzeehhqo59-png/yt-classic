@@ -16,9 +16,12 @@ import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class MainActivity : YtActivity() {
-    private var shortsTabOn = false
+    private val tabs = TabChrome(R.id.nav_shorts, R.id.nav_library)
+    private val shortsTabOn get() = tabs.tabId == R.id.nav_shorts
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -43,9 +46,17 @@ class MainActivity : YtActivity() {
         WatchNav.consumeIntent(this, intent)
         applyTabOrientation()
         lifecycleScope.launch {
+            withContext(Dispatchers.IO) { runCatching { Subs.warm() } }
             val n = Subs.importOldAppOnce(applicationContext)
             if (n != null && n > 0) Toast.makeText(this@MainActivity, "นำเข้าช่องที่ติดตามจากแอปเดิมแล้ว $n ช่อง", Toast.LENGTH_LONG).show()
         }
+    }
+
+    /** After process death the nav selection is restored only now (onCreate saw the default tab). */
+    override fun onRestoreInstanceState(savedInstanceState: Bundle) {
+        super.onRestoreInstanceState(savedInstanceState)
+        val id = findViewById<BottomNavigationView>(R.id.bottomNav).selectedItemId
+        if (id == R.id.nav_shorts && Prefs.showShortsTab) show(id) else applyChrome(id)
     }
 
     override fun onResume() {
@@ -116,10 +127,7 @@ class MainActivity : YtActivity() {
         applyChrome(id, exitWatchFullscreen = true)
     }
 
-    fun isShortsTabVisible(): Boolean {
-        val nav = findViewById<BottomNavigationView?>(R.id.bottomNav) ?: return false
-        return Prefs.showShortsTab && nav.selectedItemId == R.id.nav_shorts
-    }
+    fun isShortsTabVisible(): Boolean = tabs.shortsVisible(Prefs.showShortsTab)
 
     /** Lock or restore orientation from the current tab + WatchLayer state (and after a config/process restart). */
     fun applyTabOrientation(exitWatchFullscreen: Boolean = false) {
@@ -129,18 +137,17 @@ class MainActivity : YtActivity() {
             fullscreen = if (exitWatchFullscreen && shorts) false else null,
             leavingLandscape = exitWatchFullscreen && shorts,
         ) else {
-            requestedOrientation = TabOrientation.requested(shorts, false, false)
+            requestedOrientation = tabs.orientation(Prefs.showShortsTab)
         }
     }
 
     /** Shorts tab: hide the main app bar. Settings gear only on the คุณ tab; other tabs keep search. */
     private fun applyChrome(id: Int, exitWatchFullscreen: Boolean = false) {
-        val shorts = id == R.id.nav_shorts
-        shortsTabOn = shorts
-        findViewById<View>(R.id.topBar).visibility = if (shorts) View.GONE else View.VISIBLE
-        findViewById<View>(R.id.btnSettings).visibility = if (id == R.id.nav_library) View.VISIBLE else View.GONE
+        val c = tabs.select(id)
+        findViewById<View>(R.id.topBar).visibility = if (c.topBar) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.btnSettings).visibility = if (c.gear) View.VISIBLE else View.GONE
         findViewById<View>(R.id.root).requestApplyInsets()
-        applyTabOrientation(exitWatchFullscreen = exitWatchFullscreen && shorts)
+        applyTabOrientation(exitWatchFullscreen = exitWatchFullscreen && c.shorts)
     }
 }
 

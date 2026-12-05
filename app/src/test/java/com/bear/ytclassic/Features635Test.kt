@@ -49,7 +49,7 @@ class Features635Test {
         assertTrue(mainKt.contains("fun applyTabOrientation"))
         val show = mainKt.substringAfter("private fun show(id: Int)").substringBefore("fun isShortsTabVisible")
         assertTrue(show.contains("applyChrome(id, exitWatchFullscreen = true)"))
-        assertTrue(mainKt.contains("applyTabOrientation(exitWatchFullscreen = exitWatchFullscreen && shorts)"))
+        assertTrue(mainKt.contains("applyTabOrientation(exitWatchFullscreen = exitWatchFullscreen && c.shorts)"))
         val resume = mainKt.substringAfter("override fun onResume()").substringBefore("override fun onNewIntent")
         assertTrue(resume.contains("applyTabOrientation()"))
         val w = kt("WatchLayer.kt")

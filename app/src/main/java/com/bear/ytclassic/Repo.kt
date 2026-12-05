@@ -45,6 +45,8 @@ data class VideoItem(
     val privateVideo: Boolean = false,
     /** Short-form clip, from the extractor or a /shorts/ URL. */
     val shortForm: Boolean = false,
+    /** Shorts feed only: sort estimate for an undated clip (never shown as a date). */
+    val sortMs: Long = 0,
 ) : Serializable
 
 /** Thai badge for a list item that can't be watched here (null = playable as far as the list tells). */
