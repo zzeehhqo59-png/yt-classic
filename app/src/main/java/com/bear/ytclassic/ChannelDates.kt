@@ -20,6 +20,15 @@ object ChannelDates {
     const val TTL_MS = 15L * 60_000L
     /** A failed channel is not retried for this long. */
     const val FAIL_TTL_MS = 3L * 60_000L
+    const val REASON_TIMEOUT = "timeout"
+    const val REASON_PARSE = "parse"
+    const val REASON_NO_UC = "no UC id"
+    const val REASON_COOLDOWN = "cooldown"
+    const val REASON_OTHER = "other"
+    fun reasonHttp(code: Int) = "HTTP $code"
+
+    data class Outcome(val dates: Map<String, Long>, val reason: String?)
+
     private const val BASE = "https://www.youtube.com/feeds/videos.xml?channel_id="
     private val UC = Regex("UC[0-9A-Za-z_-]{22}")
 
@@ -45,28 +54,96 @@ object ChannelDates {
 
     @Synchronized fun clear() = cache.clear()
 
+    /** Peek every still-fresh successful feed (videoId → published). */
+    @Synchronized fun allCached(now: Long = System.currentTimeMillis()): Map<String, Long> {
+        val out = LinkedHashMap<String, Long>()
+        for (e in cache.values) if (e.ok && now - e.at <= TTL_MS) out.putAll(e.dates)
+        return out
+    }
+
+    /**
+     * Why a feed attempt failed, or null on success. [body] is the raw response (may be HTML).
+     * Empty but well-formed feeds are success (the channel simply has no uploads in the window).
+     */
+    fun classify(hasUc: Boolean, cooldown: Boolean, httpCode: Int?, timedOut: Boolean, body: String?, parsedCount: Int): String? = when {
+        !hasUc -> REASON_NO_UC
+        cooldown -> REASON_COOLDOWN
+        timedOut -> REASON_TIMEOUT
+        httpCode != null && httpCode !in 200..299 -> reasonHttp(httpCode)
+        parsedCount > 0 -> null
+        body != null && isFeedXml(body) -> null
+        body != null || httpCode != null -> REASON_PARSE
+        else -> REASON_OTHER
+    }
+
+    fun isFeedXml(body: String): Boolean {
+        val t = body.trimStart()
+        if (t.startsWith("<!") || t.contains("<html", ignoreCase = true)) return false
+        return t.contains("<feed") || t.contains("<entry") || t.contains("<yt:videoId")
+    }
+
+    fun isTimeout(e: Throwable): Boolean {
+        var c: Throwable? = e
+        while (c != null) {
+            val n = c.javaClass.simpleName
+            val m = (c.message ?: "").lowercase()
+            if (n.contains("Timeout", ignoreCase = true) || m.contains("timeout") || m.contains("timed out")) return true
+            c = c.cause
+        }
+        return false
+    }
+
+    fun httpCodeOf(e: Throwable): Int? {
+        val m = e.message ?: return null
+        return Regex("feed (\\d{3})").find(m)?.groupValues?.get(1)?.toIntOrNull()
+            ?: Regex("HTTP (\\d{3})").find(m)?.groupValues?.get(1)?.toIntOrNull()
+    }
+
+    /** สำเร็จ X ช่อง · ล้มเหลว Y ช่อง (reason ×N · …) */
+    fun formatStats(success: Int, reasons: Map<String, Int>): String {
+        val fail = reasons.values.sum()
+        val body = if (fail == 0) "ล้มเหลว 0 ช่อง"
+        else "ล้มเหลว $fail ช่อง (${reasons.entries.sortedBy { it.key }.joinToString(" · ") { (k, n) -> if (n == 1) k else "$k ×$n" }})"
+        return "Shorts ฟีดวันลง: สำเร็จ $success ช่อง · $body"
+    }
+
     /** videoId -> published epoch ms of a channel's newest uploads; empty if unavailable. Never throws. */
-    suspend fun forChannel(channelUrl: String?): Map<String, Long> {
-        val id = channelId(channelUrl) ?: return emptyMap()
+    suspend fun forChannel(channelUrl: String?): Outcome {
+        val id = channelId(channelUrl)
+        if (id == null) return Outcome(emptyMap(), REASON_NO_UC)
         val now = System.currentTimeMillis()
-        fresh(id, now)?.let { return it }
+        synchronized(this) {
+            val e = cache[id]
+            if (e != null) {
+                val ttl = if (e.ok) TTL_MS else FAIL_TTL_MS
+                if (now - e.at <= ttl) return if (e.ok) Outcome(e.dates, null) else Outcome(emptyMap(), REASON_COOLDOWN)
+            }
+        }
         return try {
             val xml = withContext(Dispatchers.IO) { download(id) }
             val dates = parse(xml)
-            store(id, dates.isNotEmpty(), dates, now)
-            dates
+            val reason = classify(true, false, 200, false, xml, dates.size)
+            store(id, reason == null, dates, now)
+            Outcome(dates, reason)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
+            val reason = classify(true, false, httpCodeOf(e), isTimeout(e), null, 0)
             store(id, false, emptyMap(), now)
-            emptyMap()
+            Outcome(emptyMap(), reason)
         }
     }
 
-    /** Fills uploadedMs for items without one; the rest stays undated. */
-    fun apply(items: List<VideoItem>, dates: Map<String, Long>): List<VideoItem> =
-        if (dates.isEmpty()) items
-        else items.map { v -> if (v.uploadedMs > 0) v else dates[ShortsLogic.clipId(v.url)]?.let { v.copy(uploadedMs = it) } ?: v }
+    /** Fills uploadedMs for items without one; returns the same list if nothing changed. */
+    fun apply(items: List<VideoItem>, dates: Map<String, Long>): List<VideoItem> {
+        if (dates.isEmpty() || items.isEmpty()) return items
+        var changed = false
+        val out = items.map { v ->
+            if (v.uploadedMs > 0) v
+            else dates[ShortsLogic.clipId(v.url)]?.let { changed = true; v.copy(uploadedMs = it) } ?: v
+        }
+        return if (changed) out else items
+    }
 
     private fun download(id: String): String {
         val req = Request.Builder().url(BASE + id).header("User-Agent", DownloaderImpl.USER_AGENT).build()

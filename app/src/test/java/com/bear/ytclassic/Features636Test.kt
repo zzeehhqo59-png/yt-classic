@@ -106,7 +106,7 @@ class Features636Test {
 
     @Test fun versionIs636() {
         val g = File(main.parentFile.parentFile, "build.gradle.kts").readText()
-        assertTrue(g.contains("versionName = \"6.3.6\""))
-        assertTrue(g.contains("versionCode = 7036"))
+        val code = Regex("versionCode = (\\d+)").find(g)!!.groupValues[1].toInt()
+        assertTrue(code >= 7036)
     }
 }

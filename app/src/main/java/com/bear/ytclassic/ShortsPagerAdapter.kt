@@ -73,6 +73,26 @@ class ShortsPagerAdapter(private val host: ShortsPageHost) : RecyclerView.Adapte
         return add.size
     }
 
+    /**
+     * Fill dates on clips after [playingIndex] and re-sort that tail newest first (anti-streak
+     * vs the playing clip). The playing clip and everything before it stay put.
+     */
+    fun applyDatesAndResort(playingIndex: Int, dates: Map<String, Long>): Boolean {
+        if (dates.isEmpty() || items.isEmpty()) return false
+        val at = playingIndex.coerceIn(0, items.lastIndex)
+        val tail = items.drop(at + 1)
+        if (tail.isEmpty()) return false
+        val dated = ChannelDates.apply(tail, dates)
+        val resorted = ShortsDiscover.reorder(dated, before = ShortsSpread.key(items[at]))
+        val same = resorted.size == tail.size && resorted.indices.all {
+            resorted[it].url == tail[it].url && resorted[it].uploadedMs == tail[it].uploadedMs
+        }
+        if (same) return false
+        items = items.take(at + 1) + resorted
+        notifyItemRangeChanged(at + 1, resorted.size)
+        return true
+    }
+
     fun markCurrent(index: Int) { currentIndex = index }
 
     private val commentCounts = HashMap<String, Long>()

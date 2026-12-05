@@ -158,7 +158,10 @@ class ShortsController(
     }
 
     private suspend fun insertFresh(p: Pager) {
-        val cur = pager.currentItem
+        val dates = withContext(Dispatchers.IO) { ShortsFeed.applyCachedDates(p) }
+        var cur = pager.currentItem
+        if (dates.isNotEmpty() && adapter.applyDatesAndResort(cur, dates)) pager.post { bindCurrent() }
+        cur = pager.currentItem
         val first = adapter.items.getOrNull(cur + 1) ?: return
         val fresh = withContext(Dispatchers.IO) { ShortsFeed.takeNewer(p, first.uploadedMs) }
         if (fresh.isEmpty() || feed !== p) return

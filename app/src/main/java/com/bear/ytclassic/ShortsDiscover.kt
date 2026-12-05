@@ -14,8 +14,10 @@ object ShortsDiscover {
     const val OPEN_BATCH = OPEN_MAX
     /** How many more tabs may be opened now: never more than [OPEN_MAX] open in total. */
     fun toOpen(open: Int, queued: Int, max: Int = OPEN_MAX): Int = minOf(queued, (max - open).coerceAtLeast(0))
+    /** After the first clip is ready, wait at most this long for RSS dates (never longer). */
+    const val DATE_WAIT_MS = 1_500L
     /** After the first clip is ready, wait at most this long for the first batch to be dated. */
-    const val FIRST_GRACE_MS = 2_500L
+    const val FIRST_GRACE_MS = DATE_WAIT_MS
     /** Keep inserting fresher clips ahead for at most this many polls ([FRESH_POLL_MS] apart). */
     const val FRESH_POLLS = 40
     const val FRESH_POLL_MS = 1_500L
@@ -89,5 +91,33 @@ object ShortsDiscover {
         }
         val channels = picked.mapNotNull { ShortsSpread.key(it) }.toSet().size
         return Pick(picked, pos, channels)
+    }
+
+    /**
+     * First Shorts page: show as soon as clips are ready AND dates are resolved (including a cache
+     * hit). If dates are still in flight, wait at most [dateWaitMs] after the first clip appears;
+     * never block longer.
+     */
+    fun firstPageReady(hasClips: Boolean, datesResolved: Boolean, waitedMs: Long, dateWaitMs: Long = DATE_WAIT_MS): Boolean {
+        if (!hasClips) return false
+        if (datesResolved) return true
+        return waitedMs >= dateWaitMs
+    }
+
+    /**
+     * Re-sort already-picked but not-yet-shown clips newest first (anti-streak vs [before],
+     * usually the playing clip). Never drops an item. Used when RSS dates arrive later.
+     */
+    fun reorder(items: List<VideoItem>, before: String? = null): List<VideoItem> {
+        if (items.size <= 1) return items
+        val groups = LinkedHashMap<String, ArrayList<VideoItem>>()
+        for (v in items) {
+            val k = ShortsSpread.key(v) ?: ShortsLogic.clipId(v.url)
+            groups.getOrPut(k) { ArrayList() }.add(v)
+        }
+        val out = newestFirst(groups.values.toList(), seen = emptySet(), max = items.size, before = before).items
+        if (out.size == items.size) return out
+        val have = out.map { ShortsLogic.clipId(it.url) }.toSet()
+        return out + items.filter { ShortsLogic.clipId(it.url) !in have }
     }
 }
