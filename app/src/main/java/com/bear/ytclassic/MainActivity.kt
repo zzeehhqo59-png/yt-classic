@@ -189,7 +189,7 @@ class HomeFragment : Fragment() {
     override fun onViewCreated(view: View, s: Bundle?) {
         list = view.findViewById(R.id.feed_list)
         val hide = HomeHide(this) { adapter }
-        adapter = VideoAdapter(true, onMore = { anchor, v -> hide.menu(anchor, v) }, showNew = true) { requireContext().openVideo(it) }
+        adapter = VideoAdapter(true, onMore = { anchor, v -> hide.menu(anchor, v) }, showNew = true, newsBadge = true) { requireContext().openVideo(it) }
         list.layoutManager = LinearLayoutManager(requireContext())
         list.adapter = adapter
         list.onNearEnd { loadMore() }

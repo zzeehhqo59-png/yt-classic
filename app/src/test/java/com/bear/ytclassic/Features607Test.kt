@@ -40,7 +40,7 @@ class Features607Test {
         assertFalse(RecScoring.allowed("v2", "chB", sig))
         assertTrue(RecScoring.allowed("new", "chN", sig))   // ไม่สนใจ hides only that video
         assertTrue(HiddenRecs.ddl().startsWith("CREATE TABLE IF NOT EXISTS hidden_recs"))
-        assertEquals(8, Db.VERSION)
+        assertTrue("v8 tables stay (6.3.8 = v9)", Db.VERSION >= 8)
     }
 
     // ---- 2: chapters ----

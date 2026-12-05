@@ -184,7 +184,10 @@ object Repo {
     }
 
     fun searchPager(query: String, filter: String = "videos", includeShorts: Boolean = true): Pager =
-        ListPager(yt.getSearchExtractor(query, listOf(filter), "")) { if (includeShorts) it.searchItems() else it.toItems() }
+        ListPager(yt.getSearchExtractor(query, listOf(filter), "")) {
+            val page = if (includeShorts) it.searchItems() else it.toItems()
+            if (NewsPrefs.search) News.floatOfficial(page) else page // 6.3.8: official news first on news searches
+        }
 
     /** Content filters YouTube's search supports, in display order, with Thai labels (unsupported ones are never shown). */
     fun searchFilters(): List<Pair<String, String>> {

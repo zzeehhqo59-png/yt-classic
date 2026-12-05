@@ -24,8 +24,8 @@ android {
         applicationId = "com.bear.ytclassic"
         minSdk = 23
         targetSdk = 35
-        versionCode = 7039
-        versionName = "6.3.7"
+        versionCode = 7040
+        versionName = "6.3.8"
     }
 
     if (keystoreFile != null) {
@@ -71,6 +71,7 @@ android {
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.xerial:sqlite-jdbc:3.50.3.0") // real SQLite for the DB v8 -> v9 migration test
     testImplementation("org.json:json:20260814") // real org.json for JVM unit tests (android.jar only has stubs)
     implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1")
     implementation("com.squareup.okhttp3:okhttp:5.5.1")

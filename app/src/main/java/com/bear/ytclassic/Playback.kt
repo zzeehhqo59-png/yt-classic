@@ -69,6 +69,13 @@ object Playback {
     /** Playing a downloaded file (no network, no re-fetch on errors). */
     var offline = false; private set
     private var offlineUri: android.net.Uri? = null
+    /** 6.3.8: the current video is news (official list or category News & Politics). */
+    private val _news = MutableStateFlow(false)
+    val newsNow: StateFlow<Boolean> = _news
+    /** 6.3.8: video track off while the app is in front (news clips, from the watch page button). */
+    private val _audioOnly = MutableStateFlow(false)
+    val audioOnly: StateFlow<Boolean> = _audioOnly
+    private fun noResume() = _news.value && NewsPrefs.noResume
 
     @Volatile private var playerCreated = false
     val player: ExoPlayer by lazy {
@@ -111,7 +118,7 @@ object Playback {
                         if (s == Player.STATE_READY && _state.value.loading) _state.value = _state.value.copy(loading = false)
                         if (s == Player.STATE_READY && System.currentTimeMillis() - lastRetryAt > 60_000) retries = 0
                         if (s == Player.STATE_ENDED) {
-                            _state.value.item?.let { val d = p.duration; if (d > 0) scope.launch(dbIo) { History.updatePosition(it.url, d, d) } }
+                            _state.value.item?.let { val d = p.duration; if (d > 0 && !noResume()) scope.launch(dbIo) { History.updatePosition(it.url, d, d) } }
                             if (SleepTimer.onVideoEnded()) return
                             offerAutoplay()
                         }
@@ -158,7 +165,7 @@ object Playback {
     private val back = ArrayList<VideoItem>()
     private var goingBack = false
     fun relatedItem(): VideoItem? =
-        _state.value.info?.relatedItems?.videosOnly()?.firstOrNull { it.unplayableBadge() == null && !it.live && !it.upcoming }
+        _state.value.info?.let { NewsWatch.related(it) }?.firstOrNull { it.unplayableBadge() == null && !it.live && !it.upcoming }
 
     /** Up next = user/playlist queue, else the first playable related video. */
     fun nextItem(): VideoItem? = if (offline) null else PlayQueue.peekNext() ?: relatedItem()
@@ -249,7 +256,7 @@ object Playback {
 
     private fun savePosition() {
         val it = _state.value.item ?: return
-        if (live || qualities.isEmpty() || player.playbackState == Player.STATE_ENDED) return
+        if (live || noResume() || qualities.isEmpty() || player.playbackState == Player.STATE_ENDED) return
         val pos = player.currentPosition
         val dur = player.duration.coerceAtLeast(0)
         if (pos > 0) scope.launch(dbIo) { History.updatePosition(it.url, pos, dur) }
@@ -275,6 +282,7 @@ object Playback {
         retries = 0; offline = false; offlineUri = null
         player.stop(); player.clearMediaItems()
         qualities = emptyList(); current = -1; subtitles = emptyList(); audioTracks = emptyList(); currentAudio = null; live = false
+        _news.value = false; setAudioOnly(false)
         _state.value = State(item = item, loading = true)
         runCatching { ContextCompat.startForegroundService(app, Intent(app, PlaybackService::class.java)) }
         loadJob = scope.launch {
@@ -289,7 +297,12 @@ object Playback {
                     thumb = item.thumb ?: info.thumbnails.pick(360), durationSec = if (info.duration > 0) info.duration else item.durationSec,
                     live = live, shortForm = short,
                 )
-                withContext(dbIo) { History.updateMeta(item.url, full.channelUrl, full.avatar, full.durationSec, full.title, shortForm = short) }
+                _news.value = NewsWatch.isNewsStream(info)
+                withContext(dbIo) {
+                    History.updateMeta(item.url, full.channelUrl, full.avatar, full.durationSec, full.title, shortForm = short)
+                    NewsCategory.record(item.url, full.channelUrl, runCatching { info.category }.getOrNull())
+                    if (noResume()) History.updatePosition(item.url, 0, 0) // no resume point / red bar for news
+                }
                 qualities = buildQualities(info)
                 // the extractor now lists only TTML links; YouTube serves the same captions as WebVTT with fmt=vtt
                 subtitles = info.subtitles.filter { it.isUrl && (it.format == MediaFormat.VTT || (it.format == MediaFormat.TTML && it.content.contains("fmt=ttml"))) }
@@ -305,7 +318,7 @@ object Playback {
                 }
                 Availability.clear(item.url)
                 val def = defaultIndex()
-                val saved = if (live) 0 else withContext(dbIo) { History.position(item.url) }
+                val saved = if (live || noResume()) 0 else withContext(dbIo) { History.position(item.url) }
                 val durMs = full.durationSec * 1000
                 play(def, WatchProgress.resumeAt(saved, durMs))
             } catch (e: CancellationException) { throw e
@@ -382,6 +395,7 @@ object Playback {
         player.stop(); player.clearMediaItems()
         offline = true; offlineUri = uri
         live = false; subtitles = emptyList(); audioTracks = emptyList(); currentAudio = null
+        _news.value = News.isNews(item); setAudioOnly(false)
         cancelAutoplay()
         val factory = ProgressiveMediaSource.Factory(com.google.android.exoplayer2.upstream.DefaultDataSource.Factory(app))
         qualities = listOf(Quality("ไฟล์ที่ดาวน์โหลด", 0) { factory.createMediaSource(MediaItem.fromUri(uri)) })
@@ -389,7 +403,7 @@ object Playback {
         _state.value = State(item = item, loading = true)
         runCatching { ContextCompat.startForegroundService(app, Intent(app, PlaybackService::class.java)) }
         loadJob = scope.launch {
-            val saved = withContext(dbIo) { History.record(item); History.position(item.url) }
+            val saved = withContext(dbIo) { History.record(item); if (noResume()) 0L else History.position(item.url) }
             play(0, WatchProgress.resumeAt(saved, item.durationSec * 1000))
         }
     }
@@ -402,6 +416,7 @@ object Playback {
         PlayQueue.clear()
         offline = false; offlineUri = null
         audioTracks = emptyList(); currentAudio = null
+        _news.value = false; setAudioOnly(false)
         loadJob?.cancel()
         player.stop(); player.clearMediaItems()
         qualities = emptyList(); current = -1
@@ -415,7 +430,20 @@ object Playback {
         appVisible = visible
         if (_state.value.item == null) return
         if (!visible && !Prefs.background) { player.pause(); return }
-        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !visible).build()
+        applyVideoTrack()
+    }
+
+    /** Audio-only on/off (6.3.8 news button); a new video always starts with picture. */
+    fun setAudioOnly(on: Boolean) {
+        if (_audioOnly.value == on) return
+        _audioOnly.value = on
+        if (playerCreated) applyVideoTrack()
+    }
+
+    /** Video track off while the app is hidden (background play) or in audio-only mode. */
+    private fun applyVideoTrack() {
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !appVisible || _audioOnly.value).build()
     }
 
     fun setAudioTrack(id: String) {

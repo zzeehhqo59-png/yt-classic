@@ -57,6 +57,7 @@ class MiniPlayerBar private constructor(private val a: AppCompatActivity) : Defa
     private fun allowed() = shouldShow(Playback.pip.value, Playback.watchActive.value, Playback.state.value.item != null, ShortsPlayback.active.value)
 
     private fun setup() {
+        AudioOnlyArt.attach(a, player)
         bar.setOnClickListener { Playback.state.value.item?.let { a.openVideo(it, expandFrom = 1f) } }
         play.setOnClickListener {
             if (!Playback.replayIfEnded()) Playback.player.let { p -> p.playWhenReady = !p.playWhenReady }

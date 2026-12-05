@@ -18,6 +18,7 @@ fun View.bindChannelHeader(st: ChannelUiState, onAbout: () -> Unit) {
         }
         v.findViewById<ImageView>(R.id.avatar).loadAvatar(c?.avatar)
         v.findViewById<TextView>(R.id.name).text = c?.name
+        v.findViewById<TextView>(R.id.newsBadge).visibility = if (NewsPrefs.badge && NewsChannels.isOfficial(c?.url)) View.VISIBLE else View.GONE
         val handle = Fmt.channelLabel(c?.name.orEmpty(), c?.url).takeIf { it.startsWith("@") }
         v.findViewById<TextView>(R.id.handle).apply {
             text = handle.orEmpty(); visibility = if (handle == null) View.GONE else View.VISIBLE

@@ -204,7 +204,7 @@ class WatchLayer private constructor(private val a: AppCompatActivity, private v
             }
             WatchViewModel.OpenKind.Reuse -> {
                 if (boundInfo == null) Playback.state.value.let { st ->
-                    if (st.info != null) { boundInfo = st.info; header.bindInfo(st.info); queueUi.setRelated(st.info.relatedItems.videosOnly()); queueUi.refreshForYou() }
+                    if (st.info != null) { boundInfo = st.info; header.bindInfo(st.info); queueUi.setRelated(NewsWatch.related(st.info)); queueUi.refreshForYou() }
                     else header.bindItem(st.item ?: v)
                 }
             }
@@ -267,7 +267,7 @@ class WatchLayer private constructor(private val a: AppCompatActivity, private v
             boundInfo = st.info
             if (st.info != null) {
                 header.bindInfo(st.info)
-                queueUi.setRelated(st.info.relatedItems.videosOnly())
+                queueUi.setRelated(NewsWatch.related(st.info))
                 queueUi.refreshForYou()
             } else header.bindItem(it)
         }

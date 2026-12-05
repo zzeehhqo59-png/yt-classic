@@ -21,6 +21,8 @@
               android:maxLines="1" android:ellipsize="end"/>
         </LinearLayout>
         <View android:id="@+id/topSpacer" android:layout_width="0dp" android:layout_weight="1" android:layout_height="1dp"/>
+        <ImageButton android:id="@+id/btnAudioOnly" android:layout_width="44dp" android:layout_height="44dp" android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@drawable/ic_audio" android:contentDescription="ฟังเสียงอย่างเดียว" android:visibility="gone"/>
         <com.bear.ytclassic.AutoplaySwitch android:id="@+id/btnAutoplay" android:layout_width="48dp" android:layout_height="48dp" android:background="?attr/selectableItemBackgroundBorderless"/>
         <ImageButton android:id="@+id/btnCC" android:layout_width="44dp" android:layout_height="44dp" android:background="?attr/selectableItemBackgroundBorderless"
             android:src="@drawable/ic_cc" android:contentDescription="คำบรรยาย"/>

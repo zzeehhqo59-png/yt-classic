@@ -48,6 +48,8 @@ class VideoAdapter(
     private val canHide: Boolean = true,
     /** Home / Subscriptions cards show "ใหม่" for videos uploaded since the previous app open. */
     private val showNew: Boolean = false,
+    /** 6.3.8 "สำนักข่าว" label: Home cards (big) and channel rows (search). */
+    private val newsBadge: Boolean = false,
     private val onClick: (VideoItem) -> Unit,
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
     val items = ArrayList<VideoItem>()
@@ -155,7 +157,8 @@ class VideoAdapter(
                 channel.text = it.channel
                 meta.text = listOf(views, Fmt.ageMs(it.uploadedMs, it.age).takeUnless { _ -> it.live || it.upcoming }.orEmpty(), extra).filter { s -> s.isNotBlank() }.joinToString(" · ")
             } else {
-                meta.text = listOf(it.channel, views, Fmt.ageMs(it.uploadedMs, it.age).takeUnless { _ -> it.live || it.upcoming }.orEmpty(), extra).filter { s -> s.isNotBlank() }.joinToString(" · ")
+                val line = listOf(it.channel, views, Fmt.ageMs(it.uploadedMs, it.age).takeUnless { _ -> it.live || it.upcoming }.orEmpty(), extra).filter { s -> s.isNotBlank() }.joinToString(" · ")
+                meta.text = if (big && badgeFor(it)) NewsBadge.after(meta.context, line, it.channel) else line
             }
             avatar?.loadAvatar(it.avatar)
             val openCh = View.OnClickListener { _ ->
@@ -166,6 +169,8 @@ class VideoAdapter(
             // the channel name line in compact rows is part of the row (it spans the row; tapping it used to open the channel)
             channel?.link(if (VideoClicks.opensChannel(VideoClicks.Part.CHANNEL_NAME)) openCh else null, null)
         }
+
+        private fun badgeFor(v: VideoItem) = newsBadge && NewsPrefs.badge && News.isOfficial(v)
 
         /** Gives [this] its own tap action, or makes it plain again so the row's click (the bound item) gets the tap. */
         private fun View.link(l: View.OnClickListener?, desc: String?) {
@@ -186,7 +191,7 @@ class VideoAdapter(
                 avatar?.visibility = View.GONE
                 val parts = listOf(if (it.views >= 0) Fmt.subscribers(it.views) else "", if (it.count >= 0) "วิดีโอ ${Fmt.shortNum(it.count)} รายการ" else "")
                     .filter { s -> s.isNotBlank() }
-                channel?.text = "ช่อง"
+                channel?.text = if (badgeFor(it)) NewsBadge.after(itemView.context, "ช่อง", "ช่อง") else "ช่อง"
                 meta.text = parts.joinToString(" · ")
             } else {
                 thumb.scaleType = ImageView.ScaleType.CENTER_CROP

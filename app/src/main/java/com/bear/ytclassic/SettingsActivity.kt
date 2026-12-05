@@ -93,6 +93,7 @@ class SettingsActivity : YtActivity() {
             SettingsPages.AV -> SettingsPages.av(this, rows)
             SettingsPages.PRIVACY -> SettingsPages.privacy(this, rows)
             SettingsPages.ABOUT -> SettingsPages.about(this, rows)
+            SettingsPages.NEWS -> SettingsNews.page(rows)
             else -> SettingsPages.home(this, rows)
         }
     }

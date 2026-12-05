@@ -10,7 +10,7 @@ import androidx.appcompat.app.AppCompatDelegate
 
 /** App database ytclassic.db (subscriptions, history, playlists). */
 object Db {
-    const val VERSION = 8
+    const val VERSION = 9
     lateinit var helper: SQLiteOpenHelper
     val r: SQLiteDatabase get() = helper.readableDatabase
     val w: SQLiteDatabase get() = helper.writableDatabase
@@ -22,9 +22,9 @@ object Db {
         helper = object : SQLiteOpenHelper(c.applicationContext, "ytclassic.db", null, VERSION) {
             override fun onCreate(db: SQLiteDatabase) {
                 db.execSQL("CREATE TABLE subs (url TEXT PRIMARY KEY, name TEXT NOT NULL, avatar TEXT, subscribers INTEGER NOT NULL DEFAULT -1, added INTEGER NOT NULL)")
-                createV2(db); createV3(db); createV4(db); createV6(db); createV7(db); createV8(db)
+                createV2(db); createV3(db); createV4(db); createV6(db); createV7(db); createV8(db); createV9(db)
             }
-            override fun onUpgrade(db: SQLiteDatabase, o: Int, n: Int) { if (o < 2) createV2(db); if (o < 3) createV3(db); if (o < 4) createV4(db); if (o in 2..4) rekeyHistory(db); if (o < 6) createV6(db); if (o < 7) createV7(db); if (o < 8) createV8(db) }
+            override fun onUpgrade(db: SQLiteDatabase, o: Int, n: Int) { if (o < 2) createV2(db); if (o < 3) createV3(db); if (o < 4) createV4(db); if (o in 2..4) rekeyHistory(db); if (o < 6) createV6(db); if (o < 7) createV7(db); if (o < 8) createV8(db); if (o < 9) createV9(db) }
         }
     }
 
@@ -41,6 +41,9 @@ object Db {
 
     /** 6.0.7: Home "ไม่สนใจ" / "ไม่แนะนำช่องนี้" (new table only; existing data untouched). */
     private fun createV8(db: SQLiteDatabase) { db.execSQL(HiddenRecs.ddl()) }
+
+    /** 6.3.8: category of opened videos for news detection (new table only; existing data untouched). */
+    private fun createV9(db: SQLiteDatabase) { db.execSQL(NewsCategory.ddl()) }
 
     private fun createV7(db: SQLiteDatabase) {
         db.execSQL(markFinishedWatchProgressSql())

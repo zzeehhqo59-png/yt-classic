@@ -135,6 +135,8 @@ class WatchControls(private val a: AppCompatActivity, private val root: View, pr
             Toast.makeText(a, if (Prefs.autoplay) "เปิดเล่นอัตโนมัติแล้ว" else "ปิดเล่นอัตโนมัติแล้ว", Toast.LENGTH_SHORT).show(); scheduleHide()
         }
         btnCC.setOnClickListener { tracks.toggle(); updateCC(); scheduleHide() }
+        WatchAudioOnly(a, root.findViewById(R.id.btnAudioOnly)).setup()
+        AudioOnlyArt.attach(a, playerView)
         root.findViewById<View>(R.id.btnSettings).setOnClickListener { settingsSheet() }
         btnFull.setOnClickListener { host.toggleFullscreen() }
         root.findViewById<View>(R.id.btnBack).setOnClickListener { host.toggleFullscreen() }

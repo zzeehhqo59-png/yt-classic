@@ -14,12 +14,14 @@ object SettingsPages {
     const val AV = "av"
     const val PRIVACY = "privacy"
     const val ABOUT = "about"
+    const val NEWS = "news"
 
     fun title(page: String) = when (page) {
         GENERAL -> "ทั่วไป"
         AV -> "ค่ากำหนดวิดีโอและเสียง"
         PRIVACY -> "ความเป็นส่วนตัวและประวัติ"
         ABOUT -> "เกี่ยวกับ"
+        NEWS -> "ข่าว"
         else -> "การตั้งค่า"
     }
 
@@ -27,6 +29,7 @@ object SettingsPages {
         rows.header("ค่ากำหนด")
         rows.category(R.drawable.ic_settings, "ทั่วไป", "โหมดมืด แท็บ Shorts และตัวเลือกทั่วไป") { a.open(GENERAL) }
         rows.category(R.drawable.ic_tune, "ค่ากำหนดวิดีโอและเสียง", "คุณภาพ การเล่น คำบรรยาย และการดาวน์โหลด") { a.open(AV) }
+        rows.category(R.drawable.ic_globe, "ข่าว", "สำนักข่าว ข่าวเก่า เล่นถัดไป และฟังเสียงอย่างเดียว") { a.open(NEWS) }
         rows.header("ความเป็นส่วนตัว")
         rows.category(R.drawable.ic_history, "ความเป็นส่วนตัวและประวัติ", "ประวัติการดู การค้นหา รายการที่ซ่อนไว้ และการติดตาม") { a.open(PRIVACY) }
         rows.header("ความช่วยเหลือ")

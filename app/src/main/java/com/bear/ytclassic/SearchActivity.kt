@@ -27,7 +27,7 @@ class SearchActivity : YtActivity() {
     private lateinit var progress: View
     private lateinit var message: TextView
     private val sugAdapter = SuggestionAdapter({ submit(it) }, { fill(it) }, { removeHistory(it) })
-    private val resAdapter = VideoAdapter(false) { openSearchItem(it) }
+    private val resAdapter = VideoAdapter(false, newsBadge = true) { openSearchItem(it) }
 
     private fun openSearchItem(v: VideoItem) {
         if (v.isShortClip()) {

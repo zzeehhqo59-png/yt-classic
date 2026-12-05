@@ -21,6 +21,7 @@ class App : Application(), SingletonImageLoader.Factory {
         runCatching { Downloads.fixInterrupted() }
         runCatching { Downloads.fixIncomplete(this) }
         Playback.init(this)
+        Thread({ NewsChannels.load(this); runCatching { NewsCategory.warm() } }, "news-warm").start()
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             private var started = 0
             override fun onActivityStarted(a: android.app.Activity) { if (started++ == 0) { NewBadge.onForeground(); Playback.onAppVisible(true) } }

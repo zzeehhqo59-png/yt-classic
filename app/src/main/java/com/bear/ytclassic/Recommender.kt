@@ -37,17 +37,21 @@ object Recommender {
         val rated = Likes.rated()
         if (hist.isEmpty() && subs.isEmpty() && rated.isEmpty()) return@withContext emptyList()
         val hidden = HiddenRecs.snapshot()
+        // 6.3.8: watched news does not steer the recommendations (it still counts as watched)
+        val tasteHist = if (NewsPrefs.signals) hist.filterNot { News.isNews(it.video) } else hist
         val sig = RecScoring.signals(
-            history = hist.map { RecScoring.Watch(it.video.url, channelKey(it.video), it.count) },
+            history = tasteHist.map { RecScoring.Watch(it.video.url, channelKey(it.video), it.count) },
             ratings = rated.map { (v, value) -> RecScoring.Rated(v.url, channelKey(v), value) },
             hiddenVideos = hidden.videos, hiddenChannels = hidden.channels, subscribed = subs.map { it.url }.toHashSet(),
         )
         val watched = hist.map { it.video.url }.toHashSet()
+        val dropOldNews = NewsPrefs.oldHome
 
         data class Cand(val v: VideoItem, var bonus: Double)
         val cands = LinkedHashMap<String, Cand>()
         fun addAll(list: List<VideoItem>, bonus: Double) = list.forEach { v ->
             if (v.kind != 0 || v.url in watched || v.upcoming || !RecScoring.allowed(v.url, channelKey(v), sig)) return@forEach
+            if (dropOldNews && News.tooOldForHome(v, now)) return@forEach
             val e = cands[v.url]
             if (e == null) cands[v.url] = Cand(v, bonus) else if (bonus > e.bonus) e.bonus = bonus
         }
@@ -58,11 +62,11 @@ object Recommender {
                 else if (force) withTimeoutOrNull(20_000) { runCatching { Feed.refresh(c) { _, _ -> } }.getOrNull() } ?: Feed.cached(c)?.first ?: emptyList()
                 else Feed.cached(c)?.first ?: withTimeoutOrNull(20_000) { runCatching { Feed.refresh(c) { _, _ -> } }.getOrNull() } ?: emptyList()
             }
-            val seeds = RecScoring.relatedSeeds(hist.map { it.video.url }, rated.filter { it.second == Likes.LIKE }.map { it.first.url }, sig)
+            val seeds = RecScoring.relatedSeeds(tasteHist.map { it.video.url }, rated.filter { it.second == Likes.LIKE }.map { it.first.url }, sig)
             val related = seeds.map { (url, bonus) ->
                 async { bonus to (withTimeoutOrNull(12_000) { runCatching { Repo.stream(url).relatedItems.videosOnly().take(12) }.getOrNull() } ?: emptyList()) }
             }
-            val topChannels = hist.mapNotNull { e -> e.video.channelUrl?.let { u -> Triple(channelKey(e.video), u, e.count) } }
+            val topChannels = tasteHist.mapNotNull { e -> e.video.channelUrl?.let { u -> Triple(channelKey(e.video), u, e.count) } }
                 .filter { (k, _, _) -> k !in sig.subscribed && k !in sig.hiddenChannels && (sig.disliked[k] ?: 0) == 0 }
                 .groupBy { it.first }
                 .entries.sortedByDescending { en -> en.value.sumOf { it.third } }.take(3)
@@ -83,7 +87,8 @@ object Recommender {
         }
         val byNew = RecScoring.newestFirst(scored, { it.first.uploadedMs }, { it.second }).map { it.first }
         // variety: at most 3 videos per channel among the first 24
-        val result = RecScoring.capPerChannel(byNew, { channelKey(it) }, 3, 24).take(60)
+        val capped = RecScoring.capPerChannel(byNew, { channelKey(it) }, 3, 24).take(60)
+        val result = if (NewsPrefs.demoteAmateur) News.demoteAmateur(capped) else capped
         cache = now to result
         result
     }
@@ -123,9 +128,13 @@ object Recommender {
             override suspend fun next(): List<VideoItem> {
                 if (first) { first = false; return recs }
                 val hidden = withContext(Dispatchers.IO) { HiddenRecs.snapshot() }
-                return trending.next().filter {
-                    it.url !in watched && it.url !in hidden.videos && channelKey(it) !in hidden.channels && seen.add(it.url)
+                val now = System.currentTimeMillis()
+                val dropOldNews = NewsPrefs.oldHome
+                val page = trending.next().filter {
+                    it.url !in watched && it.url !in hidden.videos && channelKey(it) !in hidden.channels &&
+                        !(dropOldNews && News.tooOldForHome(it, now)) && seen.add(it.url)
                 }
+                return if (NewsPrefs.demoteAmateur) News.demoteAmateur(page) else page
             }
         }
     }

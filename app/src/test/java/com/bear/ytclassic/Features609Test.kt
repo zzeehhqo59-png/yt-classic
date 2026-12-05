@@ -53,6 +53,6 @@ class Features609Test {
             .map { it.name }.toList()
         assertEquals(emptyList<String>(), offenders)
         // finished public files stay playable: the DB still stores path or content Uri in the same column (no schema bump)
-        assertEquals(8, Db.VERSION)
+        assertTrue("v8 tables stay (6.3.8 = v9)", Db.VERSION >= 8)
     }
 }

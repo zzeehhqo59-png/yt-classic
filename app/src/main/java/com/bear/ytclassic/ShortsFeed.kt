@@ -90,6 +90,8 @@ class DiscoverShortsPager(private val seen: MutableSet<String>) : Pager {
         @Volatile var fetching = false
         /** First page fetched (or failed) and dated. */
         @Volatile var done = false
+        /** Undated clips kept so far when this is an official news channel (6.3.8). */
+        @Volatile var newsUndated = 0
     }
 
     private val queue = java.util.concurrent.ConcurrentLinkedDeque<Channel>()
@@ -198,7 +200,10 @@ class DiscoverShortsPager(private val seen: MutableSet<String>) : Pager {
                         }
                         val dated = ChannelDates.apply(raw, outcome.dates)
                         if (!s.done) noteFeed(s.channelUrl, outcome, dated.count { it.uploadedMs > 0 })
-                        val batch = ShortsDiscover.estimate(dated, outcome.dates, s.ranked)
+                        val newsCh = NewsPrefs.shorts && NewsChannels.isOfficial(s.channelUrl)
+                        val (kept, undated) = News.shortsKeep(newsCh, dated, System.currentTimeMillis(), s.newsUndated)
+                        s.newsUndated = undated
+                        val batch = ShortsDiscover.estimate(kept, outcome.dates, s.ranked)
                         s.ranked += batch.size
                         synchronized(bufLock) {
                             val have = s.buf.map { ShortsLogic.clipId(it.url) }.toSet()
