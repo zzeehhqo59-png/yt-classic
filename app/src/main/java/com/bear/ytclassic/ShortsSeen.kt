@@ -18,7 +18,7 @@ object ShortsSeen {
         if (ready) return
         ready = true
         runCatching {
-            val raw = Prefs.p.getString(KEY, "[]") ?: "[]"
+            val raw = PrefsBatch.getString(KEY, "[]")
             ids.clear()
             ids.addAll(decode(raw))
         }
@@ -59,6 +59,6 @@ object ShortsSeen {
     }
 
     private fun persist() {
-        runCatching { Prefs.p.edit().putString(KEY, encode(ids)).apply() }
+        PrefsBatch.putString(KEY) { synchronized(ids) { encode(ids) } }
     }
 }

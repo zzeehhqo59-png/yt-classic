@@ -270,6 +270,7 @@ class ShortsController(
         tick?.cancel()
         uiJob?.cancel()
         moreJob?.cancel()
+        freshJob?.cancel()
         ShortsComments.dismiss()
         ShortsFeed.releaseDiscover(feed)
         currentHolder()?.playerView?.let { ShortsPlayback.unbind(it) }

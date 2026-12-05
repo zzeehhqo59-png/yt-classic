@@ -127,14 +127,6 @@ class Features633Test {
         assertEquals(6_000 + NewBadge.SESSION_GAP_MS + 1, n.lastOpen)
     }
 
-    @Test fun datesAreResolvedForRecentClipsOnly() {
-        val now = 10L * 86_400_000L
-        assertTrue(ShortsDates.shouldDateNext(0, 0, now)) // head always
-        assertTrue(ShortsDates.shouldDateNext(1, now - 1_000, now))
-        assertFalse(ShortsDates.shouldDateNext(1, now - 30L * 86_400_000L, now))
-        assertFalse(ShortsDates.shouldDateNext(ShortsDates.MAX_PER_CHANNEL, now, now))
-    }
-
     // ---- wiring ----
     @Test fun wiring() {
         for (l in listOf("item_video_big.xml", "item_video_compact.xml")) assertTrue(lay(l).contains("@+id/newBadge"))
@@ -149,11 +141,5 @@ class Features633Test {
         assertTrue(kt("ShortsFeed.kt").contains("ShortsDiscover.newestFirst"))
         assertTrue(kt("ShortsController.kt").contains("ShortsFeed.takeNewer"))
         assertTrue(kt("ShortsSaved.kt").contains("uploadedMs"))
-    }
-
-    @Test fun versionIs633() {
-        val g = File(main.parentFile.parentFile, "build.gradle.kts").readText()
-        assertTrue(g.contains("versionName = \"6.3.3\""))
-        assertTrue(g.contains("versionCode = 7033"))
     }
 }

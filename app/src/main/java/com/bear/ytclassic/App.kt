@@ -24,7 +24,7 @@ class App : Application(), SingletonImageLoader.Factory {
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             private var started = 0
             override fun onActivityStarted(a: android.app.Activity) { if (started++ == 0) { NewBadge.onForeground(); Playback.onAppVisible(true) } }
-            override fun onActivityStopped(a: android.app.Activity) { if (--started == 0 && !a.isChangingConfigurations) { NewBadge.onBackground(); Playback.onAppVisible(false) } }
+            override fun onActivityStopped(a: android.app.Activity) { if (--started == 0 && !a.isChangingConfigurations) { NewBadge.onBackground(); PrefsBatch.flush(); Playback.onAppVisible(false) } }
             override fun onActivityCreated(a: android.app.Activity, b: android.os.Bundle?) {}
             override fun onActivityResumed(a: android.app.Activity) {}
             override fun onActivityPaused(a: android.app.Activity) {}

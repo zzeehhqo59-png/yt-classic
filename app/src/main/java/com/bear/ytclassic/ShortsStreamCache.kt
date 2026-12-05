@@ -17,7 +17,7 @@ import org.schabi.newpipe.extractor.stream.StreamInfo
  */
 object ShortsStreamCache {
     const val TTL_MS = 30L * 60_000L
-    const val CAP = 24
+    const val CAP = 12
     const val PREFETCH = 3
     const val PREFETCH_CONCURRENCY = 2
 

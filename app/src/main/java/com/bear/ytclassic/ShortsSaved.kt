@@ -66,12 +66,13 @@ object ShortsSaved {
 
     fun load(): List<VideoItem> = runCatching {
         if (Prefs.p.contains(OLD_KEY)) Prefs.p.edit().remove(OLD_KEY).apply()
-        decode(Prefs.p.getString(KEY, "[]") ?: "[]")
+        decode(PrefsBatch.getString(KEY, "[]"))
     }.getOrDefault(emptyList())
 
     fun save(items: List<VideoItem>) {
         val keep = items.filter { it.url.isNotEmpty() && !ShortsSeen.contains(it.url) }
-        runCatching { Prefs.p.edit().putString(KEY, encode(keep.take(CAP))).apply() }
+        val top = keep.take(CAP)
+        PrefsBatch.putString(KEY) { encode(top) }
     }
 
     fun merge(cached: List<VideoItem>, fresh: List<VideoItem>): List<VideoItem> {

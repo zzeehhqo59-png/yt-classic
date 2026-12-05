@@ -8,6 +8,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import org.schabi.newpipe.extractor.channel.tabs.ChannelTabs
@@ -71,20 +72,23 @@ object ShortsFeed {
 }
 
 /**
- * One buffer per subscribed channel. Every channel's first Shorts-tab page is fetched in the
- * background (and its newest clips dated, see [ShortsDates]); [next] returns the globally newest
- * clips as soon as the first batch is ready, [takeNewer] hands out clips newer than a given time
- * so the controller can insert them ahead of what is queued. Create stays cheap.
+ * One buffer per subscribed channel, at most [ShortsDiscover.OPEN_MAX] Shorts tabs open at a time
+ * (a drained tab is closed and the next channel opens). Each opened channel's first page is dated
+ * from its uploads feed ([ChannelDates]); [next] returns the newest clips of the open channels,
+ * [takeNewer] hands out clips newer than a given time so the controller can insert them ahead.
  */
 class DiscoverShortsPager(private val seen: MutableSet<String>) : Pager {
-    private class Src(val pager: Pager) {
+    private class Src(val pager: Pager, val channelUrl: String) {
         val buf = ArrayList<VideoItem>()
         @Volatile var fetching = false
         /** First page fetched (or failed) and dated. */
         @Volatile var done = false
     }
 
+    private val queue = java.util.concurrent.ConcurrentLinkedDeque<Channel>()
+    /** At most [ShortsDiscover.OPEN_MAX] tabs; a drained one is retired (released) so the next channel can open. */
     private val open = java.util.concurrent.CopyOnWriteArrayList<Src>()
+    private var opened = 0
     private val bufLock = Any()
     private val gate = Semaphore(ShortsDiscover.PARALLEL)
     private var job = SupervisorJob()
@@ -99,7 +103,7 @@ class DiscoverShortsPager(private val seen: MutableSet<String>) : Pager {
     private var lastKey: String? = null
 
     /** Channels are still being fetched / dated: fresher clips may still turn up. */
-    val settling: Boolean get() = !sourcesDone || open.any { !it.done }
+    val settling: Boolean get() = !sourcesDone || queue.isNotEmpty() || open.any { !it.done }
 
     fun startRelated() {
         if (job.isCancelled) {
@@ -114,9 +118,7 @@ class DiscoverShortsPager(private val seen: MutableSet<String>) : Pager {
             try {
                 val subs = runCatching { Subs.all() }.getOrDefault(emptyList())
                 hasSubs = subs.isNotEmpty()
-                for (ch in subs) runCatching {
-                    open += Src(ShortsTabPager(Repo.channelTab(ch.url, ChannelTabs.SHORTS), ch.url, ch.name))
-                }.onFailure { ShortsFeed.lastFail = it }
+                queue.addAll(subs)
                 refill()
             } finally {
                 sourcesDone = true
@@ -126,30 +128,46 @@ class DiscoverShortsPager(private val seen: MutableSet<String>) : Pager {
 
     private fun buffered(): Int = synchronized(bufLock) { open.sumOf { it.buf.size } }
 
-    /** Fetches every channel's first page, and the next page of channels running low. */
+    /** Opens queued channels while fewer than [ShortsDiscover.OPEN_MAX] tabs are open. */
+    private fun openMore() {
+        repeat(ShortsDiscover.toOpen(open.size, queue.size)) {
+            val ch = queue.pollFirst() ?: return
+            runCatching {
+                open += Src(ShortsTabPager(Repo.channelTab(ch.url, ChannelTabs.SHORTS), ch.url, ch.name), ch.url)
+                opened++
+            }.onFailure { ShortsFeed.lastFail = it }
+        }
+    }
+
+    /** A tab whose first page is done and whose buffer is drained is closed while other channels wait. */
+    private fun retire() {
+        if (queue.isEmpty()) return
+        synchronized(bufLock) {
+            for (s in open) if (s.done && !s.fetching && s.buf.isEmpty()) open.remove(s)
+        }
+    }
+
+    /** Fetches every open channel's first page, and the next page of channels running low. */
     private fun refill() {
+        retire()
+        openMore()
         for (s in open) {
             val low = synchronized(bufLock) { s.buf.size < ShortsDiscover.CHANNEL_LOW }
-            if (s.fetching || !s.pager.hasMore || (s.done && !low)) continue
+            if (s.fetching || !s.pager.hasMore || (s.done && (!low || queue.isNotEmpty()))) continue
             s.fetching = true
             scope.launch {
                 try {
                     gate.withPermit {
-                        val batch = s.pager.next().filter { ShortsDiscover.keep(it) }
-                        val fresh = synchronized(bufLock) {
-                            val have = s.buf.map { ShortsLogic.clipId(it.url) }.toSet()
-                            batch.filter { ShortsLogic.clipId(it.url) !in have }
+                        // first page + channel uploads feed (for dates) together; undated if the feed fails
+                        val (raw, dates) = kotlinx.coroutines.coroutineScope<Pair<List<VideoItem>, Map<String, Long>>> {
+                            val d = if (s.done) null else async { ChannelDates.forChannel(s.channelUrl) }
+                            val page = s.pager.next().filter { ShortsDiscover.keep(it) }
+                            page to (d?.await() ?: emptyMap())
                         }
-                        synchronized(bufLock) { s.buf.addAll(fresh) }
-                        if (!s.done) {
-                            // date the newest clips so channels can be merged newest first
-                            val dated = ShortsDates.date(fresh.take(ShortsDates.MAX_PER_CHANNEL))
-                            synchronized(bufLock) {
-                                dated.forEach { d ->
-                                    val i = s.buf.indexOfFirst { it.url == d.url }
-                                    if (i >= 0) s.buf[i] = d
-                                }
-                            }
+                        val batch = ChannelDates.apply(raw, dates)
+                        synchronized(bufLock) {
+                            val have = s.buf.map { ShortsLogic.clipId(it.url) }.toSet()
+                            s.buf.addAll(batch.filter { ShortsLogic.clipId(it.url) !in have })
                         }
                     }
                 } catch (e: Throwable) {
@@ -166,7 +184,8 @@ class DiscoverShortsPager(private val seen: MutableSet<String>) : Pager {
 
     fun release() {
         job.cancel()
-        synchronized(bufLock) { open.forEach { it.buf.clear() } }
+        queue.clear()
+        synchronized(bufLock) { open.forEach { it.buf.clear() }; open.clear() }
     }
 
     private fun pending(): Boolean = buffered() > 0
@@ -174,7 +193,7 @@ class DiscoverShortsPager(private val seen: MutableSet<String>) : Pager {
     private fun firstBatchDone(): Boolean = open.take(ShortsDiscover.OPEN_BATCH).all { it.done }
 
     override val hasMore get() =
-        !sourcesDone || pending() || open.any { !it.done || it.fetching || it.pager.hasMore }
+        !sourcesDone || queue.isNotEmpty() || pending() || open.any { !it.done || it.fetching || it.pager.hasMore }
 
     /** Takes a page from the buffers (newest first); [newerThan] limits it to clips fresher than that. */
     private fun take(before: String?, newerThan: Long?): ShortsDiscover.Pick {
@@ -236,7 +255,7 @@ class DiscoverShortsPager(private val seen: MutableSet<String>) : Pager {
         if (logged >= 3) return
         logged++
         val dated = pick.items.count { it.uploadedMs > 0 }
-        runCatching { ProblemLog.info(pick.summary(pages) + " · รู้เวลาอัปโหลด $dated") }
+        runCatching { ProblemLog.info(pick.summary(pages) + " · รู้เวลาอัปโหลด $dated · ช่องที่เปิด ${open.size} (เปิดแล้ว $opened, รอ ${queue.size})") }
     }
 }
 

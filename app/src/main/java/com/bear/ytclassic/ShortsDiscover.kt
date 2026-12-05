@@ -8,8 +8,12 @@ package com.bear.ytclassic
  */
 object ShortsDiscover {
     const val PAGE = 8
+    /** Shorts tabs open at the same time (memory: every open tab holds its parsed page). */
+    const val OPEN_MAX = 8
     /** First batch of channels: the first page waits for these (then for at most [FIRST_GRACE_MS]). */
-    const val OPEN_BATCH = 8
+    const val OPEN_BATCH = OPEN_MAX
+    /** How many more tabs may be opened now: never more than [OPEN_MAX] open in total. */
+    fun toOpen(open: Int, queued: Int, max: Int = OPEN_MAX): Int = minOf(queued, (max - open).coerceAtLeast(0))
     /** After the first clip is ready, wait at most this long for the first batch to be dated. */
     const val FIRST_GRACE_MS = 2_500L
     /** Keep inserting fresher clips ahead for at most this many polls ([FRESH_POLL_MS] apart). */
