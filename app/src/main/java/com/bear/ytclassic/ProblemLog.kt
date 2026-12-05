@@ -11,12 +11,16 @@ import java.util.concurrent.Executors
  */
 object ProblemLog {
     private const val TAG = "ProblemLog"
+    private const val KEY_LAST_COPIED = "problem_log_last_copied_ms"
+    @Volatile var appVersion: String = ""
+        private set
     @Volatile private var store: ProblemLogStore? = null
     private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "problem-log").apply { isDaemon = true } }
 
     fun init(ctx: Context) {
         if (store != null) return
         store = ProblemLogStore(File(ctx.filesDir, "problem_log.txt"))
+        appVersion = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "" }.getOrDefault("")
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
             // written synchronously: the process is about to die
@@ -25,7 +29,7 @@ object ProblemLog {
         }
     }
 
-    private fun entry(kind: String, msg: String) = ProblemLogFormat.Entry(System.currentTimeMillis(), kind, msg)
+    private fun entry(kind: String, msg: String) = ProblemLogFormat.Entry(System.currentTimeMillis(), kind, msg, appVersion)
 
     /** Record a failure off the main thread. [where] is a short Thai label of the screen / action. */
     fun failure(kind: String, where: String, e: Throwable? = null, detail: String? = null) {
@@ -46,4 +50,10 @@ object ProblemLog {
     fun entries(): List<ProblemLogFormat.Entry> = store?.entries() ?: emptyList()
 
     fun clear() { store?.clear() }
+
+    fun lastCopiedMs(): Long = runCatching { Prefs.p.getLong(KEY_LAST_COPIED, 0L) }.getOrDefault(0L)
+
+    fun markCopied(at: Long = System.currentTimeMillis()) {
+        runCatching { Prefs.p.edit().putLong(KEY_LAST_COPIED, at).apply() }
+    }
 }

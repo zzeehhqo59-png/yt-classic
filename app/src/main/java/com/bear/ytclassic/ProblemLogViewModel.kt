@@ -8,7 +8,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-data class ProblemLogUi(val entries: List<ProblemLogFormat.Entry> = emptyList(), val loading: Boolean = true)
+data class ProblemLogUi(
+    val entries: List<ProblemLogFormat.Entry> = emptyList(),
+    val rows: List<ProblemLogFormat.Row> = emptyList(),
+    val loading: Boolean = true,
+)
 
 /** Loads / clears the local problem log off the main thread. */
 class ProblemLogViewModel : ViewModel() {
@@ -18,17 +22,18 @@ class ProblemLogViewModel : ViewModel() {
     fun load() {
         viewModelScope.launch {
             val list = withContext(Dispatchers.IO) { ProblemLog.entries() }
-            _ui.value = ProblemLogUi(list, loading = false)
+            val last = runCatching { ProblemLog.lastCopiedMs() }.getOrDefault(0L)
+            _ui.value = ProblemLogUi(list, ProblemLogFormat.rows(list, last, ProblemLog.appVersion), loading = false)
         }
     }
 
     fun clear() {
         viewModelScope.launch {
             withContext(Dispatchers.IO) { ProblemLog.clear() }
-            _ui.value = ProblemLogUi(emptyList(), loading = false)
+            _ui.value = ProblemLogUi(emptyList(), emptyList(), loading = false)
         }
     }
 
-    fun copyText(appVersion: String, androidRelease: String, sdk: Int, device: String): String =
-        ProblemLogFormat.copyText(_ui.value.entries, appVersion, androidRelease, sdk, device)
+    fun copyText(entries: List<ProblemLogFormat.Entry>, appVersion: String, androidRelease: String, sdk: Int, device: String): String =
+        ProblemLogFormat.copyText(entries, appVersion, androidRelease, sdk, device)
 }

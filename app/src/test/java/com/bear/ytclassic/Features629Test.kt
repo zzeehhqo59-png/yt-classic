@@ -139,7 +139,7 @@ class Features629Test {
         assertTrue(t.contains("เครื่อง: Samsung SM-S928B"))
         assertTrue(t.contains("จำนวน: 2 รายการ"))
         assertTrue(t.contains("[04/12/2025 11:00:00] เล่นไม่สำเร็จ"))
-        assertTrue(t.contains("แอปหยุดทำงาน (แครช)\nboom"))
+        assertTrue(t.contains("แอปหยุดทำงาน (แครช) · รุ่นเก่า\nboom"))
         assertTrue(t.indexOf("เล่นวิดีโอ") < t.indexOf("boom"))
     }
 
@@ -156,8 +156,11 @@ class Features629Test {
 
     @Test fun problemLogScreenIsWiredWithVisibleButtonsAndNoLongPress() {
         val layout = File(main, "res/layout/activity_problem_log.xml").readText()
-        assertTrue(layout.contains("android:text=\"คัดลอก\""))
+        assertTrue(layout.contains("android:text=\"คัดลอกอันใหม่\""))
+        assertTrue(layout.contains("android:text=\"คัดลอกทั้งหมด\""))
         assertTrue(layout.contains("android:text=\"ล้าง\""))
+        assertTrue(layout.contains("android:maxLines=\"2\""))
+        assertTrue(layout.contains("android:minWidth=\"0dp\""))
         val act = kt("ProblemLogActivity.kt") + kt("ProblemLogAdapter.kt")
         assertFalse(act.contains("LongClick"))
         assertTrue(act.contains("setNegativeButton(\"ยกเลิก\""))

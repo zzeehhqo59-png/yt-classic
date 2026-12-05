@@ -16,7 +16,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.launch
 
-/** Settings › บันทึกปัญหา: local crash / failure log with คัดลอก and ล้าง buttons. */
+/** Settings › บันทึกปัญหา: local crash / failure log with คัดลอกอันใหม่, คัดลอกทั้งหมด and ล้าง. */
 class ProblemLogActivity : YtActivity() {
     private val vm: ProblemLogViewModel by viewModels()
     private val adapter = ProblemLogAdapter()
@@ -31,12 +31,13 @@ class ProblemLogActivity : YtActivity() {
         list.layoutManager = LinearLayoutManager(this)
         list.adapter = adapter
         val empty = findViewById<TextView>(R.id.problem_empty)
-        findViewById<View>(R.id.btnCopy).setOnClickListener { copyAll() }
+        findViewById<View>(R.id.btnCopy).setOnClickListener { copyNew() }
+        findViewById<View>(R.id.btnCopyAll).setOnClickListener { copyAll() }
         findViewById<View>(R.id.btnClear).setOnClickListener { confirmClear() }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 vm.ui.collect { st ->
-                    adapter.items = st.entries
+                    adapter.rows = st.rows
                     empty.visibility = if (!st.loading && st.entries.isEmpty()) View.VISIBLE else View.GONE
                 }
             }
@@ -48,12 +49,27 @@ class ProblemLogActivity : YtActivity() {
         vm.load()
     }
 
-    private fun copyAll() {
-        if (vm.ui.value.entries.isEmpty()) { Toast.makeText(this, "ยังไม่มีบันทึกให้คัดลอก", Toast.LENGTH_SHORT).show(); return }
-        val ver = runCatching { packageManager.getPackageInfo(packageName, 0).let { "${it.versionName} (${it.longVersionCodeCompat()})" } }.getOrDefault("?")
-        val text = vm.copyText(ver, Build.VERSION.RELEASE ?: "?", Build.VERSION.SDK_INT, "${Build.MANUFACTURER} ${Build.MODEL}")
+    private fun versionHeader(): String =
+        runCatching { packageManager.getPackageInfo(packageName, 0).let { "${it.versionName} (${it.longVersionCodeCompat()})" } }.getOrDefault("?")
+
+    private fun putClip(entries: List<ProblemLogFormat.Entry>) {
+        val text = vm.copyText(entries, versionHeader(), Build.VERSION.RELEASE ?: "?", Build.VERSION.SDK_INT, "${Build.MANUFACTURER} ${Build.MODEL}")
         getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("YT Classic บันทึกปัญหา", text))
+        ProblemLog.markCopied()
+        vm.load()
         Toast.makeText(this, "คัดลอกบันทึกปัญหาแล้ว", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun copyNew() {
+        val fresh = ProblemLogFormat.selectNew(vm.ui.value.entries, ProblemLog.lastCopiedMs(), ProblemLog.appVersion)
+        if (fresh.isEmpty()) { Toast.makeText(this, "ยังไม่มีปัญหาใหม่", Toast.LENGTH_SHORT).show(); return }
+        putClip(fresh)
+    }
+
+    private fun copyAll() {
+        val all = vm.ui.value.entries
+        if (all.isEmpty()) { Toast.makeText(this, "ยังไม่มีบันทึกให้คัดลอก", Toast.LENGTH_SHORT).show(); return }
+        putClip(all)
     }
 
     private fun confirmClear() {
