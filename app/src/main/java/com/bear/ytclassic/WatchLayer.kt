@@ -1,7 +1,6 @@
 package com.bear.ytclassic
 
 import android.app.PictureInPictureParams
-import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.os.Build
 import android.util.Rational
@@ -127,6 +126,19 @@ class WatchLayer private constructor(private val a: AppCompatActivity, private v
     private fun isLandscape() = a.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     private fun isExpanded() = expanded && root.visibility == View.VISIBLE
 
+    /**
+     * Apply the host activity's orientation. On [MainActivity], the Shorts tab stays portrait
+     * unless this layer is in fullscreen; other hosts keep auto-rotate. [fullscreen] null =
+     * keep the current layout; false exits landscape (and on Shorts re-applies the portrait lock).
+     */
+    fun syncOrientation(fullscreen: Boolean? = null, leavingLandscape: Boolean = false) {
+        val open = isExpanded()
+        val wantFs = (fullscreen ?: isLandscape()) && open
+        val shorts = (a as? MainActivity)?.isShortsTabVisible() == true
+        val leave = leavingLandscape || (fullscreen == false && isLandscape())
+        runCatching { a.requestedOrientation = TabOrientation.requested(shorts, open, wantFs, leave) }
+    }
+
     private fun setup() {
         if (Build.VERSION.SDK_INT >= 28) a.window.attributes = a.window.attributes.apply {
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
@@ -233,14 +245,14 @@ class WatchLayer private constructor(private val a: AppCompatActivity, private v
         if (::ctl.isInitialized) ctl.detach()
         playerView.player = null
         if (!inPip) Playback.watchActive.value = false
-        runCatching { a.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+        syncOrientation()
         updatePipParams()
     }
 
     fun onBack(): Boolean {
         if (!isExpanded()) return false
         if (queueUi.isSheetOpen()) { queueUi.hideSheet(); return true }
-        if (isLandscape()) { runCatching { a.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }; return true }
+        if (isLandscape()) { syncOrientation(fullscreen = false, leavingLandscape = true); return true }
         shrink.minimize()
         return true
     }
@@ -289,7 +301,7 @@ class WatchLayer private constructor(private val a: AppCompatActivity, private v
     }
 
     private fun toggleFullscreen() {
-        runCatching { a.requestedOrientation = if (isLandscape()) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE }
+        syncOrientation(fullscreen = !isLandscape(), leavingLandscape = isLandscape())
     }
 
     private fun wantsPlay() = player.playWhenReady && (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING)

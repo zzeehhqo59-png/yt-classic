@@ -41,6 +41,7 @@ class MainActivity : YtActivity() {
         handleTab(intent)
         handlePlayDownload(intent)
         WatchNav.consumeIntent(this, intent)
+        applyTabOrientation()
         lifecycleScope.launch {
             val n = Subs.importOldAppOnce(applicationContext)
             if (n != null && n > 0) Toast.makeText(this@MainActivity, "นำเข้าช่องที่ติดตามจากแอปเดิมแล้ว $n ช่อง", Toast.LENGTH_LONG).show()
@@ -50,9 +51,10 @@ class MainActivity : YtActivity() {
     override fun onResume() {
         super.onResume()
         applyShortsTab(findViewById(R.id.bottomNav))
+        applyTabOrientation()
     }
 
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handleTab(intent); handlePlayDownload(intent); WatchNav.consumeIntent(this, intent) }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handleTab(intent); handlePlayDownload(intent); WatchNav.consumeIntent(this, intent); applyTabOrientation() }
 
     private fun applyShortsTab(nav: BottomNavigationView) {
         nav.menu.findItem(R.id.nav_shorts)?.isVisible = Prefs.showShortsTab
@@ -111,16 +113,34 @@ class MainActivity : YtActivity() {
             fm.executePendingTransactions()
             (fm.findFragmentByTag("shorts") as? ShortsFragment)?.openFromNav()
         }
-        applyChrome(id)
+        applyChrome(id, exitWatchFullscreen = true)
+    }
+
+    fun isShortsTabVisible(): Boolean {
+        val nav = findViewById<BottomNavigationView?>(R.id.bottomNav) ?: return false
+        return Prefs.showShortsTab && nav.selectedItemId == R.id.nav_shorts
+    }
+
+    /** Lock or restore orientation from the current tab + WatchLayer state (and after a config/process restart). */
+    fun applyTabOrientation(exitWatchFullscreen: Boolean = false) {
+        val shorts = isShortsTabVisible()
+        val layer = WatchLayer.of(this)
+        if (layer != null) layer.syncOrientation(
+            fullscreen = if (exitWatchFullscreen && shorts) false else null,
+            leavingLandscape = exitWatchFullscreen && shorts,
+        ) else {
+            requestedOrientation = TabOrientation.requested(shorts, false, false)
+        }
     }
 
     /** Shorts tab: hide the main app bar. Settings gear only on the คุณ tab; other tabs keep search. */
-    private fun applyChrome(id: Int) {
+    private fun applyChrome(id: Int, exitWatchFullscreen: Boolean = false) {
         val shorts = id == R.id.nav_shorts
         shortsTabOn = shorts
         findViewById<View>(R.id.topBar).visibility = if (shorts) View.GONE else View.VISIBLE
         findViewById<View>(R.id.btnSettings).visibility = if (id == R.id.nav_library) View.VISIBLE else View.GONE
         findViewById<View>(R.id.root).requestApplyInsets()
+        applyTabOrientation(exitWatchFullscreen = exitWatchFullscreen && shorts)
     }
 }
 
