@@ -146,12 +146,12 @@ class ShortsPagerAdapter(private val host: ShortsPageHost) : RecyclerView.Adapte
     }
 
     private fun bindChannel(h: Holder, item: VideoItem) {
-        val clip = ShortsPlayback.clip(item.url)
-        val channelUrl = clip?.channelUrl ?: item.channelUrl
-        val avatar = ShortsAvatars.get(item.url, channelUrl) ?: clip?.avatar ?: item.avatar
-        h.name.text = ShortsClip.handle(item.channel, channelUrl)
+        val o = ShortsPlayback.owner(item)
+        val channelUrl = o.url
+        val avatar = o.avatar
+        h.name.text = ShortsClip.handle(o.name, channelUrl)
         h.avatar.loadAvatar(avatar)
-        val open = View.OnClickListener { h.itemView.context.openChannel(channelUrl, item.channel, avatar) }
+        val open = View.OnClickListener { h.itemView.context.openChannel(channelUrl, o.name, avatar) }
         h.avatar.setOnClickListener(open)
         h.name.setOnClickListener(open)
         h.avatar.isClickable = !channelUrl.isNullOrBlank()
@@ -167,7 +167,7 @@ class ShortsPagerAdapter(private val host: ShortsPageHost) : RecyclerView.Adapte
         h.commentCount.text = ShortsClip.countLabel(comments)
         val saved = Playlists.contains(Playlists.WATCH_LATER, item.url)
         h.save.setImageResource(if (saved) R.drawable.ic_bookmark else R.drawable.ic_bookmark_border)
-        val url = item.channelUrl
+        val url = ShortsPlayback.owner(item).url
         val followed = !url.isNullOrBlank() && Subs.isSubscribed(url)
         h.follow.text = if (followed) "ติดตามแล้ว" else "ติดตาม"
         h.follow.setBackgroundResource(if (followed) R.drawable.bg_shorts_following else R.drawable.bg_shorts_follow)

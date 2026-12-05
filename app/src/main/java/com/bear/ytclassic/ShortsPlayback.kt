@@ -41,6 +41,7 @@ object ShortsPlayback {
         val hasCaptions: Boolean = false,
         val avatar: String? = null,
         val channelUrl: String? = null,
+        val channelName: String? = null,
     ) {
         val height: Int get() = ShortsClip.displayedHeight(heights.getOrNull(qualityIndex) ?: 0) ?: 0
     }
@@ -56,6 +57,13 @@ object ShortsPlayback {
         private set
     var muted: Boolean = false
         private set
+
+    /** Channel to show / open / follow for [item]: the real uploader once known. */
+    fun owner(item: VideoItem): ShortsOwner.Owner {
+        val c = clip(item.url)
+        val realUrl = c?.channelUrl
+        return ShortsOwner.resolve(item, c?.channelName, realUrl, c?.avatar, ShortsAvatars.get(item.url, realUrl))
+    }
 
     fun clip(url: String?): Clip? = url?.let { u ->
         prepared[u]?.let { toClip(u, it) } ?: _clip.value?.takeIf { it.url == u }
@@ -120,6 +128,7 @@ object ShortsPlayback {
         hasCaptions = r.hasCaptions,
         avatar = r.avatar,
         channelUrl = r.channelUrl,
+        channelName = r.channelName,
     )
 
     private fun remember(url: String, r: ShortsPrepare.Result) {

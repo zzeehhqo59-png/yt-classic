@@ -54,9 +54,11 @@ class Features617Test {
         assertTrue(adapter.contains("openChannel"))
         assertTrue(adapter.contains("h.avatar.setOnClickListener"))
         assertTrue(adapter.contains("h.name.setOnClickListener"))
-        assertTrue(adapter.contains("ShortsAvatars.get"))
+        // 6.0.30: owner (real uploader) resolves the cached avatar; resolve goes through UploaderAvatars
+        assertTrue(adapter.contains("ShortsPlayback.owner(item)"))
+        assertTrue(src("java/com/bear/ytclassic/ShortsPlayback.kt").contains("ShortsAvatars.get"))
         assertTrue(src("java/com/bear/ytclassic/ShortsPrepare.kt").contains("uploaderAvatars"))
-        assertTrue(src("java/com/bear/ytclassic/ShortsAvatars.kt").contains("Repo.channel"))
+        assertTrue(src("java/com/bear/ytclassic/ShortsAvatars.kt").contains("UploaderAvatars.resolve"))
         assertFalse(adapter.contains("setOnLongClickListener"))
     }
 

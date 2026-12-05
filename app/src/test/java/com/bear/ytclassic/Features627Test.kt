@@ -81,7 +81,8 @@ class Features627Test {
         assertFalse(feed.contains("HASH_QUERY"))
         assertFalse(feed.contains("FALLBACK_QUERY"))
         assertFalse(feed.contains("trendingPager"))
-        assertFalse(feed.contains("searchPager"))
+        // 6.0.30: interest search is allowed, short-form results only
+        assertTrue(feed.contains("ShortsInterest.keep(it)"))
         assertFalse(disc.contains("HASH_QUERY"))
         assertFalse(disc.contains("FILL_FILTER"))
         assertFalse(feed.contains("last resort"))
@@ -91,7 +92,7 @@ class Features627Test {
         assertTrue(feed.contains("RELATED_PREF_MS"))
         val related = listOf(clip("https://www.youtube.com/shorts/relclipaaa1", "rel"))
         val ch = listOf(clip("https://www.youtube.com/shorts/chclipaaaa1", "ch"))
-        val page = ShortsDiscover.compose(related, ch, emptyList(), emptySet())
+        val page = ShortsDiscover.composePage(related, emptyList(), emptyList(), ch, emptySet(), emptySet()).items
         assertEquals("rel", page[0].title)
     }
 

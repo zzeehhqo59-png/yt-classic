@@ -36,6 +36,13 @@ object ProblemLog {
         runCatching { io.execute { s.add(entry(kind, msg)) } }
     }
 
+    /** Short diagnostic note (e.g. Shorts page sources); callers keep these rare. */
+    fun info(message: String) {
+        val s = store ?: return
+        Log.d(TAG, "info: $message")
+        runCatching { io.execute { s.add(entry(ProblemLogFormat.KIND_INFO, message)) } }
+    }
+
     fun entries(): List<ProblemLogFormat.Entry> = store?.entries() ?: emptyList()
 
     fun clear() { store?.clear() }

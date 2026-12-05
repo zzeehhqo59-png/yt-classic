@@ -25,8 +25,10 @@ object ShortsPrepare {
         val likeCount: Long,
         val description: CharSequence,
         val captions: List<SubtitlesStream>,
+        /** Real uploader from StreamInfo only (null when unknown); never the stamped channel. */
         val avatar: String? = null,
         val channelUrl: String? = null,
+        val channelName: String? = null,
     ) {
         val hasCaptions: Boolean get() = captions.isNotEmpty()
         val height: Int get() = built.qualities.getOrNull(qualityIndex)?.height ?: 0
@@ -42,8 +44,10 @@ object ShortsPrepare {
         val built = StreamSources.build(info, dsFactory, null, Prefs.audioLanguage)
         if (built.qualities.isEmpty()) error("no streams")
         val auto = ShortsLogic.pickQualityIndex(built.qualities.map { it.height }, wantHeight)
-        val channelUrl = info.uploaderUrl?.takeIf { it.isNotBlank() } ?: item.channelUrl
-        val avatar = info.uploaderAvatars.pick(88) ?: item.avatar
+        // real uploader only: a stamped / list avatar must never be cached under a channel url
+        val channelUrl = info.uploaderUrl?.takeIf { it.isNotBlank() }
+        val channelName = info.uploaderName?.takeIf { it.isNotBlank() }
+        val avatar = info.uploaderAvatars.pick(88)
         ShortsAvatars.put(item.url, channelUrl, avatar)
         History.updateMeta(
             item.url,
@@ -65,6 +69,7 @@ object ShortsPrepare {
             captions = caps,
             avatar = avatar,
             channelUrl = channelUrl,
+            channelName = channelName,
         )
     }
 

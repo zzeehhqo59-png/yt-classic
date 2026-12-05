@@ -17,8 +17,9 @@ class Features629Test {
 
     @Test fun versionIs629() {
         val g = File(main.parentFile.parentFile, "build.gradle.kts").readText()
-        assertTrue(g.contains("versionName = \"6.0.29\""))
-        assertTrue(g.contains("versionCode = 7029"))
+        // 6.0.30+: later releases bump the version
+        val code = Regex("versionCode = (\\d+)").find(g)!!.groupValues[1].toInt()
+        assertTrue(code >= 7029)
     }
 
     // ---- 1: Shorts load error survives later UI syncs ----

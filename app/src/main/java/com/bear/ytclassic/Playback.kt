@@ -282,7 +282,7 @@ object Playback {
                 val short = item.shortForm || info.isShortFormContent || item.url.contains("/shorts/")
                 val full = item.copy(
                     title = info.name.ifBlank { item.title }, channel = info.uploaderName ?: item.channel,
-                    channelUrl = info.uploaderUrl ?: item.channelUrl, avatar = info.uploaderAvatars.pick(88) ?: item.avatar,
+                    channelUrl = info.uploaderUrl ?: item.channelUrl, avatar = ChannelOwner.pickAvatar(info.uploaderAvatars.pick(88), info.uploaderUrl, item.avatar, item.channelUrl),
                     thumb = item.thumb ?: info.thumbnails.pick(360), durationSec = if (info.duration > 0) info.duration else item.durationSec,
                     live = live, shortForm = short,
                 )

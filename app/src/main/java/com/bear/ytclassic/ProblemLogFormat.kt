@@ -16,6 +16,7 @@ object ProblemLogFormat {
     const val KIND_LOAD = "load"
     const val KIND_PLAY = "play"
     const val KIND_DOWNLOAD = "download"
+    const val KIND_INFO = "info"
 
     data class Entry(val timeMs: Long, val kind: String, val message: String)
 
@@ -24,6 +25,7 @@ object ProblemLogFormat {
         KIND_LOAD -> "โหลดไม่สำเร็จ"
         KIND_PLAY -> "เล่นไม่สำเร็จ"
         KIND_DOWNLOAD -> "ดาวน์โหลดไม่สำเร็จ"
+        KIND_INFO -> "ข้อมูล"
         else -> kind
     }
 

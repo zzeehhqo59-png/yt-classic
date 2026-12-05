@@ -8,7 +8,9 @@ import org.json.JSONObject
  * can start playing immediately on the next open.
  */
 object ShortsSaved {
-    const val KEY = "shorts_discover_batch"
+    /** v2 (6.0.30): v1 batches could carry another channel's avatar / name. */
+    const val KEY = "shorts_discover_batch_v2"
+    private const val OLD_KEY = "shorts_discover_batch"
     const val CAP = 32
 
     fun encode(items: List<VideoItem>): String {
@@ -61,6 +63,7 @@ object ShortsSaved {
     }
 
     fun load(): List<VideoItem> = runCatching {
+        if (Prefs.p.contains(OLD_KEY)) Prefs.p.edit().remove(OLD_KEY).apply()
         decode(Prefs.p.getString(KEY, "[]") ?: "[]")
     }.getOrDefault(emptyList())
 

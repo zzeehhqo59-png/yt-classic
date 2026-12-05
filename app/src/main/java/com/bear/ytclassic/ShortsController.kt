@@ -274,11 +274,12 @@ class ShortsController(
     }
 
     override fun onFollow(item: VideoItem) {
-        val url = item.channelUrl
+        val o = ShortsPlayback.owner(item)
+        val url = o.url
         if (url.isNullOrBlank()) return
         scope.launch(Dispatchers.IO) {
             if (Subs.isSubscribed(url)) Subs.remove(url)
-            else Subs.add(Channel(url, item.channel, item.avatar))
+            else Subs.add(Channel(url, o.name, o.avatar))
             withContext(Dispatchers.Main) { adapter.refresh(item) }
         }
     }

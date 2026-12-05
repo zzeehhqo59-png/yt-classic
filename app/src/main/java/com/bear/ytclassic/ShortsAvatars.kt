@@ -21,9 +21,10 @@ object ShortsAvatars {
 
     @Synchronized fun clear() { byKey.clear() }
 
+    /** [channelUrl] must be a real uploader url (from StreamInfo), never a stamped placeholder. */
     suspend fun resolve(channelUrl: String): String? {
         get(null, channelUrl)?.let { return it }
-        val a = runCatching { Repo.channel(channelUrl).avatars.pick(88) }.getOrNull()
+        val a = UploaderAvatars.resolve(channelUrl)
         put(null, channelUrl, a)
         return a
     }

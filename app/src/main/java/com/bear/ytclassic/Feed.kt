@@ -20,11 +20,16 @@ object Feed {
     const val MAX_AGE_MS = 30 * 60 * 1000L
     private const val PER_CHANNEL = 10
     private const val PARALLEL = 6
+    /** Other uploaders (collabs) whose avatar is fetched per refresh; the rest show no avatar. */
+    const val MAX_RESOLVE = 30
 
-    private fun file(c: Context) = File(c.filesDir, "feed.cache")
+    /** v2 (6.0.30): v1 caches carried the subscribed channel's avatar on other uploaders' videos. */
+    private fun file(c: Context) = File(c.filesDir, "feed.v2.cache")
+    private fun dropOld(c: Context) { runCatching { File(c.filesDir, "feed.cache").delete() } }
 
     /** Cached feed if it was built for the current subscription list. Returns (items, ageMs). */
     suspend fun cached(c: Context): Pair<List<VideoItem>, Long>? = withContext(Dispatchers.IO) {
+        dropOld(c)
         runCatching {
             val cache = ObjectInputStream(file(c).inputStream().buffered()).use { it.readObject() as Cache }
             val urls = Subs.all().map { it.url }.toSet()
@@ -47,13 +52,12 @@ object Feed {
                         Subs.update(Channel(ch.url, info.name.ifBlank { ch.name }, avatar, info.subscriberCount))
                     }
                     progress(done.incrementAndGet(), subs.size)
-                    vids.map { v ->
-                        v.copy(channel = v.channel.ifBlank { ch.name }, channelUrl = v.channelUrl ?: ch.url, avatar = v.avatar ?: avatar)
-                    }
+                    vids.map { v -> ChannelOwner.fillFromSource(v, ch.url, ch.name, avatar) }
                 }
             }
         }.awaitAll()
-        val items = ArrayList(lists.flatten().distinctBy { it.url }.sortedByDescending { it.uploadedMs }.take(300))
+        val sorted = lists.flatten().distinctBy { it.url }.sortedByDescending { it.uploadedMs }.take(300)
+        val items = ArrayList(withRealAvatars(sorted, subs))
         withContext(Dispatchers.IO) {
             runCatching {
                 ObjectOutputStream(file(c).outputStream().buffered()).use {
@@ -62,5 +66,20 @@ object Feed {
             }
         }
         items
+    }
+
+    /** Videos of another uploader get that uploader's avatar: from a subscription, the cache, or [Repo.channel]. */
+    private suspend fun withRealAvatars(items: List<VideoItem>, subs: List<Channel>): List<VideoItem> = coroutineScope {
+        val subAvatar = subs.mapNotNull { s -> ChannelOwner.key(s.url)?.let { k -> s.avatar?.let { k to it } } }.toMap()
+        val missing = items.filter { it.avatar.isNullOrBlank() && !it.channelUrl.isNullOrBlank() }
+            .mapNotNull { it.channelUrl }.distinctBy { ChannelOwner.key(it) }
+            .filter { ChannelOwner.key(it) !in subAvatar && UploaderAvatars.get(it) == null }
+            .take(MAX_RESOLVE)
+        val sem = Semaphore(PARALLEL)
+        missing.map { u -> async(Dispatchers.IO) { sem.withPermit { UploaderAvatars.resolve(u) } } }.awaitAll()
+        items.map { v ->
+            if (!v.avatar.isNullOrBlank() || v.channelUrl.isNullOrBlank()) v
+            else v.copy(avatar = subAvatar[ChannelOwner.key(v.channelUrl)] ?: UploaderAvatars.get(v.channelUrl))
+        }
     }
 }

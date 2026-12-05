@@ -78,7 +78,7 @@ class Features614Test {
 
     @Test fun feedWiringUsesShuffledMixAndSkipsWatched() {
         val feed = src("java/com/bear/ytclassic/ShortsFeed.kt")
-        assertTrue(feed.contains("ShortsDiscover.compose"))
+        assertTrue(feed.contains("ShortsDiscover.composePage"))
         assertTrue(feed.contains("relatedItems"))
         assertTrue(feed.contains("finishedShorts"))
         assertTrue(feed.contains("ChannelTabs.SHORTS"))

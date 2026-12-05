@@ -67,8 +67,8 @@ class WatchHeaderAdapter(private val a: AppCompatActivity, private val cb: Callb
         stats = listOf(channel, Fmt.subscribers(i.uploaderSubscriberCount), Fmt.fullViews(i.viewCount, live), if (live) "" else date,
             if (i.likeCount >= 0) "ถูกใจ ${Fmt.shortNum(i.likeCount)}" else "").filter { it.isNotBlank() }.joinToString(" · ")
         subCount = i.uploaderSubscriberCount
+        avatar = ChannelOwner.pickAvatar(i.uploaderAvatars.pick(88), i.uploaderUrl, avatar, channelUrl)
         channelUrl = i.uploaderUrl ?: channelUrl
-        avatar = i.uploaderAvatars.pick(88) ?: avatar
         likes = if (i.likeCount >= 0) Fmt.shortNum(i.likeCount) else ""
         val d = i.description ?: Description.EMPTY_DESCRIPTION
         desc = if (d.type() == Description.Type.HTML) HtmlCompat.fromHtml(d.content().orEmpty(), HtmlCompat.FROM_HTML_MODE_LEGACY).trim()

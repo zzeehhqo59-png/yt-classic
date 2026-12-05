@@ -101,7 +101,7 @@ class Features618Test {
         assertTrue(adapter.contains("h.avatar.setOnClickListener"))
         assertTrue(adapter.contains("h.name.setOnClickListener"))
         assertTrue(adapter.contains("openChannel"))
-        assertTrue(adapter.contains("ShortsAvatars.get"))
+        assertTrue(adapter.contains("ShortsPlayback.owner(item)"))
         assertTrue(src("java/com/bear/ytclassic/ShortsMenu.kt").contains("qualityMenuLabel"))
         assertTrue(src("java/com/bear/ytclassic/ShortsComments.kt").contains("show"))
         assertTrue(src("java/com/bear/ytclassic/ShortsTap.kt").contains("onConfirmedTap"))

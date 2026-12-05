@@ -59,21 +59,23 @@ class Features624Test {
     }
 
     @Test fun discoverSubsStayAMinorityAndSkipSeenHidden() {
-        assertEquals(1, ShortsDiscover.subQuota(8))
-        assertEquals(0, ShortsDiscover.subQuota(4))
-        assertTrue(ShortsDiscover.subQuota(20) <= 3)
+        // 6.0.30: own channels (subscribed + watched) share one 25% pool
+        assertEquals(2, ShortsDiscover.ownQuota(8))
+        assertEquals(1, ShortsDiscover.ownQuota(4))
+        assertTrue(ShortsDiscover.ownQuota(20) <= 5)
         val related = (1..6).map { clip("r$it", channel = "rel") }
         val fill = (1..6).map { clip("f$it", channel = "fill") }
         val subs = (1..8).map { clip("s$it", channel = "sub") }
         val seen = setOf(related[0].url)
         val hiddenV = setOf(fill[0].url)
         val hiddenCh = setOf(Recommender.channelKey(subs[0]))
-        val page = ShortsDiscover.compose(related, fill, subs, seen, hiddenV, hiddenCh, Random(1))
+        val own = setOf(Recommender.channelKey(fill[1]), Recommender.channelKey(subs[1]))
+        val page = ShortsDiscover.composePage(related, emptyList(), emptyList(), fill + subs, own, seen, hiddenV, hiddenCh).items
         assertFalse(page.any { it.url == related[0].url })
         assertFalse(page.any { it.url == fill[0].url })
         assertFalse(page.any { it.url == subs[0].url })
-        val subCount = page.count { it.channel == "sub" }
-        assertTrue("sub share $subCount in ${page.size}", subCount <= ShortsDiscover.subQuota(ShortsDiscover.PAGE))
+        val subCount = page.count { it.channel == "sub" || it.channel == "fill" }
+        assertTrue("own share $subCount in ${page.size}", subCount <= ShortsDiscover.ownQuota(ShortsDiscover.PAGE))
         assertTrue(page.size <= ShortsDiscover.PAGE)
         assertEquals(page.size, page.map { it.url }.toSet().size)
     }
