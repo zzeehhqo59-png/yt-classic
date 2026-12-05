@@ -95,9 +95,9 @@ class Features613Test {
         val repo = src("java/com/bear/ytclassic/Repo.kt")
         assertTrue(repo.contains("searchItems"))
         val feed = src("java/com/bear/ytclassic/ShortsFeed.kt")
-        // 6.3.1: general Shorts searches + kiosks (pre-6.0.27 mix)
-        assertTrue(feed.contains("ShortsDiscover.QUERIES"))
-        assertTrue(feed.contains("kioskPagers"))
+        // 6.3.2: subscriptions' Shorts tabs only
+        assertTrue(feed.contains("ChannelTabs.SHORTS"))
+        assertTrue(feed.contains("Subs.all()"))
         assertFalse(feed.contains("getShortsFeed"))
         assertTrue(feed.contains("0.27.1 has no YouTube Shorts kiosk"))
         val playback = src("java/com/bear/ytclassic/ShortsPlayback.kt")

@@ -93,4 +93,12 @@ object ShortsLogic {
 
     /** After a retry failed again: move on only when a next clip is already in the list. */
     fun skipAfterRetryFail(index: Int, size: Int): Boolean = index >= 0 && index + 1 < size
+
+    /** The player may show (poster hidden) only for the current page's own clip, after its first frame, without error. */
+    fun showVideo(current: Boolean, firstFrame: Boolean, error: String?, playingUrl: String?, itemUrl: String?): Boolean =
+        current && firstFrame && error == null && playingUrl != null && playingUrl == itemUrl
+
+    /** บันทึกปัญหา detail for a failed clip: video id + reason. */
+    fun failDetail(url: String?, reason: String?): String =
+        "คลิป ${clipId(url.orEmpty()).ifEmpty { url.orEmpty() }} · ${reason.orEmpty().ifBlank { "ไม่ทราบสาเหตุ" }}"
 }

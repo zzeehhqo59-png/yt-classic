@@ -78,14 +78,14 @@ class Features627Test {
     @Test fun feedIsMarkedShortsOnlyNoKeywordOrKioskOrLastResort() {
         val feed = src("java/com/bear/ytclassic/ShortsFeed.kt")
         val disc = src("java/com/bear/ytclassic/ShortsDiscover.kt")
-        // 6.3.1: general searches + non-LIVE kiosks, marked short-form only
+        // 6.3.2: subscriptions' Shorts tabs only, marked short-form only
         assertTrue(feed.contains("ShortsDiscover.keep(it)"))
-        assertTrue(disc.contains("LIVE_KIOSK"))
+        assertFalse(feed.contains("searchPager"))
+        assertFalse(feed.contains("kioskList"))
+        assertFalse(disc.contains("LIVE_KIOSK"))
         assertFalse(feed.contains("last resort"))
-        assertTrue(feed.contains("isShort()"))
         val s = listOf(clip("https://www.youtube.com/shorts/srclipaaaa1", "s"))
-        val k = listOf(clip("https://www.youtube.com/shorts/kiclipaaaa1", "k"))
-        val page = ShortsDiscover.composePage(s, k, emptySet()).items
+        val page = ShortsDiscover.roundRobin(listOf(s), emptySet()).items
         assertEquals("s", page[0].title)
     }
 

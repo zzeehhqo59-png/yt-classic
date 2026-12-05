@@ -11,6 +11,22 @@ object ShortsAhead {
     /** Empty loads in a row before the feed is rebuilt (only while the end page is showing). */
     const val MAX_MISSES = 3
     const val FOOTER_TEXT = "กำลังหาคลิปถัดไป"
+    const val DONE_TEXT = "ดูคลิปจากช่องที่ติดตามครบแล้ว"
+    const val RELOAD_TEXT = "โหลดใหม่"
+    const val NO_SUBS_TEXT = "ยังไม่ได้ติดตามช่องใด\nติดตามช่องก่อน แล้ว Shorts จากช่องที่ติดตามจะขึ้นที่นี่"
+
+    /** What the end page shows. */
+    enum class End { LOADING, DONE, NO_SUBS }
+
+    fun endMode(hasSubs: Boolean?, exhausted: Boolean): End = when {
+        hasSubs == false -> End.NO_SUBS
+        exhausted -> End.DONE
+        else -> End.LOADING
+    }
+
+    /** Poster behind the player / retry pill: the clip's own thumbnail, else YouTube's by video id. */
+    fun posterUrl(v: VideoItem): String? =
+        v.thumb?.takeIf { it.isNotBlank() } ?: ShortsLogic.clipId(v.url).takeIf { it.isNotEmpty() }?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" }
     private const val HELD_CAP = 16
 
     fun ahead(index: Int, size: Int): Int = (size - 1 - index).coerceAtLeast(0)
@@ -32,12 +48,13 @@ object ShortsAhead {
 
     /**
      * Clips to insert between [before] and [after] keys. Same-channel clips are held for later
-     * (not lost); when nothing is left ahead ([ahead] == 0) one clip is always added.
+     * (not lost) while other clips can go in; when only one channel is left they are added anyway
+     * (never starve).
      */
     fun arrange(more: List<VideoItem>, held: List<VideoItem>, before: String?, after: String?, ahead: Int): Arranged {
         val all = ShortsLogic.dedupe(held + more).filter { it.url.isNotEmpty() }
         var add = ShortsSpread.spread(all, before = before, after = after)
-        if (add.isEmpty() && all.isNotEmpty() && ahead <= 0) add = listOf(all.first())
+        if (add.isEmpty() && all.isNotEmpty()) add = ShortsSpread.spread(all, dropHeld = false)
         val used = add.map { it.url }.toSet()
         return Arranged(add, all.filter { it.url !in used }.take(HELD_CAP))
     }

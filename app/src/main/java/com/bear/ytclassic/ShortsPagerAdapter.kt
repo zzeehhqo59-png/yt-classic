@@ -141,10 +141,12 @@ class ShortsPagerAdapter(private val host: ShortsPageHost) : RecyclerView.Adapte
             h.share.setOnClickListener { h.itemView.context.shareUrl(ShortsLogic.shareUrl(item.url)) }
             h.follow.setOnClickListener { host.onFollow(item); syncActions(h, item) }
         }
-        if (h.poster.tag != item.thumb) {
-            h.poster.tag = item.thumb
-            if (item.thumb.isNullOrBlank()) h.poster.setImageDrawable(null)
-            else h.poster.load(item.thumb)
+        // the poster sits above the reused player view: no stale frame of another clip shows through
+        val poster = ShortsAhead.posterUrl(item)
+        if (h.poster.tag != poster) {
+            h.poster.tag = poster
+            if (poster == null) h.poster.setImageDrawable(null)
+            else h.poster.load(poster)
         }
         bindChannel(h, item)
         syncActions(h, item)
@@ -201,7 +203,8 @@ class ShortsPagerAdapter(private val host: ShortsPageHost) : RecyclerView.Adapte
         h.play.visibility = if (show) View.VISIBLE else View.GONE
         h.loading.visibility = if (current && ui.loading && !ui.firstFrame) View.VISIBLE else View.GONE
         h.error.visibility = if (current && ui.error != null) View.VISIBLE else View.GONE
-        h.poster.visibility = if (current && ui.firstFrame && ui.error == null) View.GONE else View.VISIBLE
+        // poster covers the player until THIS clip has drawn its first frame (and on any error)
+        h.poster.visibility = if (ShortsLogic.showVideo(current, ui.firstFrame, ui.error, ui.url, h.item?.url)) View.GONE else View.VISIBLE
     }
 
     private fun toggleLike(item: VideoItem, ctx: android.content.Context) {

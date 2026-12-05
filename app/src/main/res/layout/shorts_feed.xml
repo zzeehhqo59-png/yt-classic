@@ -128,6 +128,14 @@
           android:gravity="center"
           android:textColor="#CCFFFFFF"
           android:textSize="15sp"/>
+      <Button
+          android:id="@+id/emptyReload"
+          style="@style/Widget.MaterialComponents.Button.TextButton"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="8dp"
+          android:textColor="#FFFFFFFF"
+          android:visibility="gone"/>
     </LinearLayout>
   </FrameLayout>
 </LinearLayout>

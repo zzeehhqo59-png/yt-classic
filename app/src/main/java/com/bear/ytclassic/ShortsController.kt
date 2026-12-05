@@ -41,7 +41,8 @@ class ShortsController(
     private val topBar: View = root.findViewById(R.id.shortsTopBar)
     private val muteBtn: ImageButton = root.findViewById(R.id.shortsMute)
     private val adapter = ShortsPagerAdapter(this)
-    private val footer = ShortsFooterAdapter()
+    private val footer = ShortsFooterAdapter { reloadFromEnd() }
+    private val emptyReload: TextView = root.findViewById(R.id.emptyReload)
     private var feed: Pager? = null
     private var moreJob: Job? = null
     private var tick: Job? = null
@@ -80,6 +81,8 @@ class ShortsController(
         })
         root.findViewById<View>(R.id.btnRetry).setOnClickListener { retry() }
         emptyText.text = ShortsLogic.EMPTY_MESSAGE
+        emptyReload.text = ShortsAhead.RELOAD_TEXT
+        emptyReload.setOnClickListener { reloadFromEnd() }
         val strip = root.findViewById<View>(R.id.shortsStatusStrip)
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val status = insets.getInsets(WindowInsetsCompat.Type.statusBars())
@@ -202,7 +205,7 @@ class ShortsController(
                         prefetchInfos()
                     }
                 } else if (adapter.items.isEmpty()) {
-                    showChrome(loading = false, error = ShortsFeed.failMessage() ?: ShortsLogic.RETRY_MESSAGE, empty = false)
+                    showNoClips()
                 } else setFeed(p)
             } catch (e: Throwable) {
                 ProblemLog.failure(ProblemLogFormat.KIND_LOAD, "Shorts: โหลดฟีด", e)
@@ -210,7 +213,10 @@ class ShortsController(
                 if (adapter.items.isEmpty()) showChrome(loading = false, error = Errors.list(e), empty = false)
             }
             // after this job ends: top the buffer up (or keep trying on the end page)
-            pager.post { if (onFooter() || ShortsLogic.shouldLoadMore(pager.currentItem, adapter.items.size, feed?.hasMore == true)) loadMore() }
+            pager.post {
+                syncFooter()
+                if (onFooter() || ShortsLogic.shouldLoadMore(pager.currentItem, adapter.items.size, feed?.hasMore == true)) loadMore()
+            }
         }
     }
 
@@ -331,7 +337,7 @@ class ShortsController(
     private fun afterHide() {
         if (adapter.items.isEmpty()) {
             if (feed?.hasMore == true) loadMore()
-            else showChrome(loading = false, error = null, empty = true)
+            else showNoClips()
             return
         }
         pager.post {
@@ -383,6 +389,7 @@ class ShortsController(
     private fun skipToNext() {
         val i = pager.currentItem
         if (ShortsLogic.skipAfterRetryFail(i, adapter.items.size)) pager.setCurrentItem(i + 1, true)
+        else if (footer.visible) pager.setCurrentItem(i + 1, true) // end page: loads and moves on by itself
         else loadMore()
     }
 
@@ -463,6 +470,32 @@ class ShortsController(
 
     private fun syncFooter() {
         footer.visible = ShortsAhead.showFooter(adapter.items.size)
+        val end = ShortsFeed.endMode(feed) ?: ShortsAhead.End.LOADING
+        footer.mode = if (moreJob?.isActive == true && end != ShortsAhead.End.NO_SUBS) ShortsAhead.End.LOADING else end
+    }
+
+    /** โหลดใหม่ on the end page / empty screen: rebuild the feed to pick up new uploads. */
+    private fun reloadFromEnd() {
+        footer.mode = ShortsAhead.End.LOADING
+        if (adapter.items.isEmpty()) showChrome(loading = true, error = null, empty = false)
+        refreshDiscover(append = adapter.items.isNotEmpty())
+    }
+
+    /** No clip to show: follow-channels-first, all-seen + โหลดใหม่, or the load error + retry. */
+    private fun showNoClips() {
+        when (ShortsFeed.endMode(feed)) {
+            ShortsAhead.End.NO_SUBS -> {
+                emptyText.text = ShortsAhead.NO_SUBS_TEXT
+                emptyReload.visibility = View.GONE
+                showChrome(loading = false, error = null, empty = true)
+            }
+            ShortsAhead.End.DONE -> {
+                emptyText.text = ShortsAhead.DONE_TEXT
+                emptyReload.visibility = View.VISIBLE
+                showChrome(loading = false, error = null, empty = true)
+            }
+            else -> showChrome(loading = false, error = ShortsFeed.failMessage() ?: ShortsLogic.RETRY_MESSAGE, empty = false)
+        }
     }
 
     private fun onFooter() = ShortsAhead.onFooter(pager.currentItem, adapter.items.size)
@@ -476,9 +509,12 @@ class ShortsController(
         val p = feed ?: return
         if (moreJob?.isActive == true) return
         if (!p.hasMore) {
-            if (onFooter() || adapter.items.isEmpty()) refreshDiscover(append = adapter.items.isNotEmpty())
+            // every subscribed clip seen (or no subscriptions): the end page says so, โหลดใหม่ re-checks
+            syncFooter()
+            if (adapter.items.isEmpty()) showNoClips()
             return
         }
+        footer.mode = ShortsAhead.End.LOADING
         moreJob = scope.launch {
             var misses = 0
             while (isActive && feed === p && p.hasMore &&
@@ -515,9 +551,8 @@ class ShortsController(
                 }
                 break
             }
-            if (adapter.items.isEmpty() && feed === p) {
-                showChrome(loading = false, error = ShortsFeed.failMessage() ?: ShortsLogic.RETRY_MESSAGE, empty = false)
-            }
+            if (adapter.items.isEmpty() && feed === p) showNoClips()
+            pager.post { syncFooter() }
         }
     }
 

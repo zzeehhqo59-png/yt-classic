@@ -19,8 +19,8 @@ class Features631Test {
 
     @Test fun versionIs631() {
         val g = File(main.parentFile.parentFile, "build.gradle.kts").readText()
-        assertTrue(g.contains("versionName = \"6.3.1\""))
-        assertTrue(g.contains("versionCode = 7031"))
+        val code = Regex("versionCode = (\\d+)").find(g)!!.groupValues[1].toInt()
+        assertTrue(code >= 7031)
     }
 
     // ---- starvation rules ----
@@ -50,14 +50,14 @@ class Features631Test {
         // last shown clip is channel a, only an "a" clip arrives and nothing is ahead: still added
         val r = ShortsAhead.arrange(listOf(a1), emptyList(), before = ShortsSpread.key(a1), after = null, ahead = 0)
         assertEquals(listOf(a1.url), r.add.map { it.url })
-        // clips still ahead: hold it for later (not lost)
+        // 6.3.2: only one channel left: shown even with clips ahead (never starve)
         val h = ShortsAhead.arrange(listOf(a1), emptyList(), before = ShortsSpread.key(a1), after = null, ahead = 3)
-        assertTrue(h.add.isEmpty())
-        assertEquals(listOf(a1.url), h.held.map { it.url })
-        // held clip comes back with the next batch, after another channel
+        assertEquals(listOf(a1.url), h.add.map { it.url })
+        // another channel available: the same-channel clip waits behind it
+        val a2 = clip("a2xxxxxxxxx", "a")
         val b1 = clip("b1xxxxxxxxx", "b")
-        val n = ShortsAhead.arrange(listOf(b1), h.held, before = ShortsSpread.key(a1), after = null, ahead = 3)
-        assertEquals(listOf(b1.url, a1.url), n.add.map { it.url })
+        val n = ShortsAhead.arrange(listOf(a2, b1), emptyList(), before = ShortsSpread.key(a1), after = null, ahead = 3)
+        assertEquals(listOf(b1.url, a2.url), n.add.map { it.url })
         assertTrue(n.held.isEmpty())
     }
 
@@ -68,41 +68,6 @@ class Features631Test {
     }
 
     // ---- old source mix ----
-    @Test fun firstPageShowsWithOneClip() {
-        val p = ShortsDiscover.composePage(listOf(clip("s1xxxxxxxxx", "s")), emptyList(), emptySet())
-        assertEquals(1, p.items.size)
-        assertEquals(1, p.search)
-    }
-
-    @Test fun pageMixesSearchAndKioskAndSkipsSeenHiddenLiveAndNonShorts() {
-        val s = (1..6).map { clip("s${it}xxxxxxxxx".take(11), "s$it") }
-        val k = listOf(clip("k1xxxxxxxxx", "k1"), clip("k2xxxxxxxxx", "k2", live = true), clip("k3xxxxxxxxx", "k3", short = false))
-        val p = ShortsDiscover.composePage(s, k, seen = setOf(ShortsLogic.clipId(s[0].url)), hiddenVideos = setOf(s[1].url))
-        val urls = p.items.map { it.url }
-        assertFalse(s[0].url in urls); assertFalse(s[1].url in urls)
-        assertFalse(k[1].url in urls); assertFalse(k[2].url in urls)
-        assertTrue(k[0].url in urls)
-        assertEquals(1, p.kiosk); assertEquals(4, p.search)
-        assertTrue(p.summary(1).contains("ค้นหา 4"))
-        assertTrue(p.items.size <= ShortsDiscover.PAGE)
-    }
-
-    @Test fun neverSameChannelTwiceInARow() {
-        val s = listOf(clip("a1xxxxxxxxx", "a"), clip("a2xxxxxxxxx", "a"), clip("b1xxxxxxxxx", "b"), clip("a3xxxxxxxxx", "a"))
-        val items = ShortsDiscover.composePage(s, emptyList(), emptySet()).items
-        for (i in 1 until items.size) assertTrue(ShortsSpread.key(items[i]) != ShortsSpread.key(items[i - 1]))
-    }
-
-    @Test fun sourcesAreGeneralSearchesAndNonLiveKiosks() {
-        assertEquals(listOf("#shorts", "shorts"), ShortsDiscover.QUERIES)
-        assertEquals("all", ShortsDiscover.SEARCH_FILTER)
-        assertEquals(listOf("trending_music", "trending_gaming"), ShortsDiscover.kioskIds(listOf("live", "trending_music", "trending_gaming")))
-        val feed = kt("ShortsFeed.kt")
-        assertFalse(feed.contains("RelatedShortsPager"))
-        assertFalse(feed.contains("ChannelTabs.SHORTS"))
-        assertTrue(feed.contains("ProblemLog.info"))
-    }
-
     @Test fun controllerHasEndPageAndBufferedLoading() {
         val c = kt("ShortsController.kt")
         assertTrue(c.contains("ConcatAdapter(adapter, footer)"))

@@ -31,4 +31,9 @@ object ShortsSpread {
         if (!dropHeld) out += pending
         return out
     }
+
+    /** Channel-tab items (lockup / reel) carry no uploader: stamp the channel we asked for (placeholder until StreamInfo). */
+    fun stamp(v: VideoItem, channelUrl: String?, channelName: String?): VideoItem =
+        if (!v.channelUrl.isNullOrBlank() || channelUrl.isNullOrBlank()) v
+        else v.copy(channelUrl = channelUrl, channel = v.channel.ifBlank { channelName.orEmpty() })
 }

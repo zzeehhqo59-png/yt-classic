@@ -1,21 +1,20 @@
 package com.bear.ytclassic
 
 /**
- * Pure rules for the Shorts discover feed (6.3.1: back to the pre-6.0.27 mix).
- * General Shorts searches ([QUERIES]) plus Shorts found in YouTube kiosks
- * (trending music / gaming / …, never the LIVE kiosk) give many different
- * channels. YouTube-marked short-form only; seen and hidden clips skipped;
- * never the same channel twice in a row.
+ * Pure rules for the Shorts feed (6.3.2): ONLY ChannelTabs.SHORTS of subscribed
+ * channels. Round-robin across channels (newest head first), YouTube-marked
+ * short-form only, seen and hidden clips skipped, never the same channel twice
+ * in a row unless only one channel has clips left.
  */
 object ShortsDiscover {
     const val PAGE = 8
-    /** General searches used before 6.0.27. */
-    val QUERIES = listOf("#shorts", "shorts")
-    /** "videos" drops Shorts on YouTube search; "all" keeps reel items (then filtered by [keep]). */
-    const val SEARCH_FILTER = "all"
-    /** LIVE kiosk items are streams, not Shorts. */
-    const val LIVE_KIOSK = "live"
-    /** Later pages: wait at most this long for any source. */
+    /** Subscriptions whose Shorts tab is opened per step (more are opened as the buffer runs low). */
+    const val OPEN_BATCH = 8
+    /** Parallel Shorts-tab fetches. */
+    const val PARALLEL = 4
+    /** Refill a channel buffer below this many clips (if its tab has more pages). */
+    const val CHANNEL_LOW = 2
+    /** Later pages: wait at most this long for any channel. */
     const val FILL_TIMEOUT_MS = 8_000L
     /** First network page: show whatever arrived (1 clip is enough); then error + retry. */
     const val FIRST_WAIT_MS = 6_000L
@@ -25,38 +24,54 @@ object ShortsDiscover {
     fun keep(v: VideoItem): Boolean =
         v.url.isNotEmpty() && v.kind == 0 && v.isShortClip() && !v.live && !v.upcoming && v.unplayableBadge() == null
 
-    fun kioskIds(all: Collection<String>): List<String> = all.filter { !it.equals(LIVE_KIOSK, ignoreCase = true) }
-
-    data class Page(val items: List<VideoItem>, val search: Int = 0, val kiosk: Int = 0) {
-        fun summary(n: Int): String = "Shorts หน้า $n: ค้นหา $search · มาแรง $kiosk"
+    /** [consumed][i] = leading items of bucket i used (picked or skipped as seen / hidden / duplicate). */
+    data class Pick(val items: List<VideoItem>, val consumed: IntArray, val channels: Int) {
+        fun summary(n: Int): String = "Shorts หน้า $n: ช่องที่ติดตาม ${items.size} คลิป จาก $channels ช่อง"
     }
 
-    /** One page: search and kiosk clips alternated, seen / hidden skipped, anti-streak that never empties the page. */
-    fun composePage(
-        search: List<VideoItem>,
-        kiosk: List<VideoItem>,
+    /**
+     * One page by round-robin over per-channel buckets (each newest first). Each round visits
+     * channels whose next clip is newest first; then anti-streak that never drops clips.
+     */
+    fun roundRobin(
+        buckets: List<List<VideoItem>>,
         seen: Set<String>,
         hiddenVideos: Set<String> = emptySet(),
         hiddenChannels: Set<String> = emptySet(),
-    ): Page {
-        val picked = HashSet<String>()
-        fun clean(list: List<VideoItem>) = ShortsLogic.dedupe(list).filter {
-            val id = ShortsLogic.clipId(it.url)
-            keep(it) && id.isNotEmpty() && id !in seen && it.url !in seen &&
-                ShortsMixer.allowed(it, hiddenVideos, hiddenChannels) && picked.add(id)
+        max: Int = PAGE,
+    ): Pick {
+        val pos = IntArray(buckets.size)
+        val picked = ArrayList<VideoItem>()
+        val ids = HashSet<String>()
+        fun ok(v: VideoItem): Boolean {
+            val id = ShortsLogic.clipId(v.url)
+            return keep(v) && id.isNotEmpty() && id !in seen && v.url !in seen &&
+                ShortsMixer.allowed(v, hiddenVideos, hiddenChannels) && ids.add(id)
         }
-        val s = clean(search)
-        val k = clean(kiosk)
-        val mixed = ArrayList<VideoItem>()
-        var i = 0
-        while (mixed.size < PAGE && (i < s.size || i < k.size)) {
-            s.getOrNull(i)?.let { if (mixed.size < PAGE) mixed += it }
-            k.getOrNull(i)?.let { if (mixed.size < PAGE) mixed += it }
-            i++
+        /** Advance bucket b past unusable items; return its next usable clip (not consumed yet). */
+        fun head(b: Int): VideoItem? {
+            val list = buckets[b]
+            while (pos[b] < list.size) {
+                val v = list[pos[b]]
+                val id = ShortsLogic.clipId(v.url)
+                val usable = keep(v) && id.isNotEmpty() && id !in seen && v.url !in seen && id !in ids &&
+                    ShortsMixer.allowed(v, hiddenVideos, hiddenChannels)
+                if (usable) return v
+                pos[b]++
+            }
+            return null
         }
-        val items = ShortsAhead.spread(mixed)
-        val fromKiosk = k.map { it.url }.toSet()
-        val kc = items.count { it.url in fromKiosk }
-        return Page(items, items.size - kc, kc)
+        while (picked.size < max) {
+            val round = buckets.indices.mapNotNull { b -> head(b)?.let { b to it } }
+            if (round.isEmpty()) break
+            for ((b, v) in round.sortedByDescending { it.second.uploadedMs }) {
+                if (picked.size >= max) break
+                if (ok(v)) picked += v
+                pos[b]++
+            }
+        }
+        val items = ShortsSpread.spread(picked, dropHeld = false)
+        val channels = items.mapNotNull { ShortsSpread.key(it) }.toSet().size
+        return Pick(items, pos, channels)
     }
 }

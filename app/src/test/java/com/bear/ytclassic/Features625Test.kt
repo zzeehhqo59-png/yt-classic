@@ -82,10 +82,10 @@ class Features625Test {
     @Test fun discoverFillFirstDoesNotAwaitRelated() {
         val feed = src("java/com/bear/ytclassic/ShortsFeed.kt")
         assertTrue(feed.contains("startRelated"))
-        assertTrue(feed.contains("searchBuf"))
+        assertTrue(feed.contains("refill()"))
         assertTrue(feed.contains("ShortsDiscover.FILL_TIMEOUT_MS"))
         assertTrue(feed.contains("ShortsDiscover.FIRST_WAIT_MS"))
-        assertTrue(feed.contains("pump("))
+        assertTrue(feed.contains("scope.launch"))
         assertFalse(
             "first next() must not await related before fill",
             feed.contains("val relD = async { if (related.hasMore)") ||
