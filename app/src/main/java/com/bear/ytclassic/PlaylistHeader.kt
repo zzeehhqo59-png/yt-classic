@@ -19,8 +19,11 @@ import coil3.transform.Transformation
 class PlaylistHeaderAdapter(
         private val onPlayAll: () -> Unit,
         private val onFilter: ((Int) -> Unit)? = null,
+        /** 6.3.9 "สุ่มเล่น" / "ดาวน์โหลด" (shown when [Info.showTools]). */
+        private val onShuffle: () -> Unit = {},
+        private val onDownloadAll: () -> Unit = {},
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
-    data class Info(val title: String, val owner: String?, val count: Int, val cover: String?, val canPlay: Boolean, val showFilter: Boolean = false, val filter: Int = PlaylistFilter.ALL)
+    data class Info(val title: String, val owner: String?, val count: Int, val cover: String?, val canPlay: Boolean, val showFilter: Boolean = false, val filter: Int = PlaylistFilter.ALL, val showTools: Boolean = false)
 
     private var info: Info? = null
 
@@ -59,6 +62,9 @@ class PlaylistHeaderAdapter(
             alpha = if (i.canPlay) 1f else 0.5f
             setOnClickListener { onPlayAll() }
         }
+        v.findViewById<View>(R.id.plTools).visibility = if (i.showTools && i.count > 0) View.VISIBLE else View.GONE
+        v.findViewById<View>(R.id.btnShuffleAll).setOnClickListener { onShuffle() }
+        v.findViewById<View>(R.id.btnDownloadAll).setOnClickListener { onDownloadAll() }
         val chips = v.findViewById<com.google.android.material.chip.ChipGroup>(R.id.filters)
         if (!i.showFilter || onFilter == null) chips.visibility = android.view.View.GONE
         else {

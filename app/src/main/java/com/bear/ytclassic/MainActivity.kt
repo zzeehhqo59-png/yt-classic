@@ -44,6 +44,7 @@ class MainActivity : YtActivity() {
         handleTab(intent)
         handlePlayDownload(intent)
         WatchNav.consumeIntent(this, intent)
+        if (savedInstanceState == null) SharedLinks.consume(this, intent)
         applyTabOrientation()
         lifecycleScope.launch {
             withContext(Dispatchers.IO) { runCatching { Subs.warm() } }
@@ -65,7 +66,7 @@ class MainActivity : YtActivity() {
         applyTabOrientation()
     }
 
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handleTab(intent); handlePlayDownload(intent); WatchNav.consumeIntent(this, intent); applyTabOrientation() }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handleTab(intent); handlePlayDownload(intent); WatchNav.consumeIntent(this, intent); SharedLinks.consume(this, intent); applyTabOrientation() }
 
     private fun applyShortsTab(nav: BottomNavigationView) {
         nav.menu.findItem(R.id.nav_shorts)?.isVisible = Prefs.showShortsTab

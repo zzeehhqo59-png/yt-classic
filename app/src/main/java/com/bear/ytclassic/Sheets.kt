@@ -91,7 +91,8 @@ fun Context.videoActionSheet(v: VideoItem, download: () -> Unit) = sheet { box, 
     }
     box.sheetRow(R.drawable.ic_bookmark_border, "บันทึก") { dlg.dismiss(); saveToPlaylist(v) }
     box.sheetRow(R.drawable.ic_download, "ดาวน์โหลด") { dlg.dismiss(); download() }
-    box.sheetRow(R.drawable.ic_share, "แชร์") { dlg.dismiss(); shareUrl(v.url) }
+    box.sheetRow(R.drawable.ic_share, "แชร์") { dlg.dismiss(); shareFromWatch(v) }
+    box.sheetRow(R.drawable.ic_open_in_new, "เปิดในเบราว์เซอร์/แอปอื่น") { dlg.dismiss(); openElsewhere(v.url) }
 }
 
 /** Opens the watch-page queue panel when the overlay is up; otherwise a simple list sheet. */

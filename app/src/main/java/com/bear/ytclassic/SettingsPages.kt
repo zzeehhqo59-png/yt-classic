@@ -73,6 +73,12 @@ object SettingsPages {
             "ปัดขึ้นบนวิดีโอในแนวตั้งเพื่อเข้าเต็มจอ ปัดลงในเต็มจอเพื่อกลับแนวตั้ง",
             Prefs.swipeFullscreen,
         ) { Prefs.swipeFullscreen = it }
+        val sv = StableVolume.supported()
+        rows.switch(
+            "ปรับเสียงให้คงที่",
+            if (sv) "ลดเสียงที่ดังเกินและยกเสียงที่เบา ให้ฟังได้ระดับใกล้เคียงกันทุกคลิป" else "ต้องใช้ Android 9 ขึ้นไป",
+            Prefs.stableVolume && sv, enabled = sv,
+        ) { Prefs.stableVolume = it; StableVolume.refresh() }
         rows.header("คุณภาพวิดีโอ")
         a.qualityItem(rows, "คุณภาพเริ่มต้นเมื่อใช้ Wi-Fi", { Prefs.qualityWifi }) { Prefs.qualityWifi = it }
         a.qualityItem(rows, "คุณภาพเริ่มต้นเมื่อใช้เน็ตมือถือ", { Prefs.qualityMobile }) { Prefs.qualityMobile = it }
@@ -107,6 +113,12 @@ object SettingsPages {
         }
         rows.switch("ดาวน์โหลดเฉพาะเสียง", "เลือกไฟล์เสียง (m4a) เป็นค่าเริ่มต้น เหมาะกับเพลงและพอดแคสต์", Prefs.dlAudioOnly) { Prefs.dlAudioOnly = it }
         rows.switch("ถามคุณภาพทุกครั้ง", "แสดงตัวเลือกคุณภาพก่อนเริ่มดาวน์โหลด", Prefs.dlAsk) { Prefs.dlAsk = it }
+        rows.switch("ดาวน์โหลดคำบรรยายด้วย", "บันทึกคำบรรยายภาษาที่เลือกและภาษาต้นฉบับไว้ดูแบบออฟไลน์", Prefs.dlSubs) { Prefs.dlSubs = it }
+        rows.item("เมื่อใช้เน็ตมือถือ", DlNetworkPolicy.name(Prefs.dlMobile)) {
+            AlertDialog.Builder(a).setTitle("ดาวน์โหลดเมื่อใช้เน็ตมือถือ")
+                .setSingleChoiceItems(DlNetworkPolicy.names, Prefs.dlMobile.coerceIn(0, 2)) { dlg, w -> dlg.dismiss(); Prefs.dlMobile = w; a.build() }
+                .setNegativeButton("ยกเลิก", null).show()
+        }
         rows.switch(
             "บันทึกลงเครื่อง",
             "เสียงไปที่ Music/YT Classic วิดีโอไปที่ Movies/YT Classic — แอปเพลงและแกลเลอรีเห็นได้ และไฟล์ยังอยู่หลังถอนการติดตั้งแอป",
@@ -133,6 +145,11 @@ object SettingsPages {
             Prefs.historyPaused,
         ) { Prefs.historyPaused = it }
         rows.item("ล้างประวัติการดู", "ลบวิดีโอทั้งหมดในประวัติการดูของเครื่องนี้") { confirmClearHistory(a) {} }
+        rows.switch(
+            "แสดงจำนวนไม่ชอบ (ประมาณการ)",
+            "ดึงตัวเลขประมาณการจาก Return YouTube Dislike (บริการภายนอก) โดยส่งรหัสวิดีโอที่เปิดไปที่ returnyoutubedislikeapi.com ไม่ส่งข้อมูลอื่น",
+            Prefs.showDislikes,
+        ) { Prefs.showDislikes = it }
         rows.item("ล้างประวัติการค้นหา", "ลบคำที่เคยค้นหาทั้งหมด") {
             AlertDialog.Builder(a).setTitle("ล้างประวัติการค้นหาใช่ไหม")
                 .setMessage("คำที่เคยค้นหาทั้งหมดจะถูกลบออกจากเครื่องนี้")
@@ -162,15 +179,23 @@ object SettingsPages {
                 }.show()
         }
         rows.header("การติดตาม")
-        rows.item("นำเข้าการติดตาม", "จากไฟล์ NewPipe (.json) หรือ subscriptions.csv จาก Google Takeout") { a.pickImport() }
+        rows.item("นำเข้าการติดตาม", "จากไฟล์ NewPipe (.json), subscriptions.csv หรือไฟล์ .zip จาก Google Takeout") { a.pickImport() }
         rows.item("ส่งออกการติดตาม", "บันทึกช่องที่ติดตามอยู่ ${Subs.count()} ช่อง เป็นไฟล์ .json (นำเข้ากลับได้ทั้ง YT Classic และ NewPipe)") {
             a.pickExport()
         }
+        rows.header("สำรองข้อมูล")
+        rows.item("สำรองข้อมูลทั้งหมด", "ช่องที่ติดตาม ประวัติ เพลย์ลิสต์ วิดีโอที่ชอบ กลุ่มช่อง และการตั้งค่า เป็นไฟล์เดียว") { a.pickBackup() }
+        rows.item("กู้คืนจากไฟล์สำรอง", "เลือกได้ว่าจะรวมกับข้อมูลเดิมหรือแทนที่ทั้งหมด") { a.pickRestore() }
     }
 
     fun about(a: SettingsActivity, rows: SettingsRows) {
         val ver = runCatching { a.packageManager.getPackageInfo(a.packageName, 0).versionName }.getOrDefault("")
         rows.item("เวอร์ชัน", "YT Classic $ver") {}
-        rows.item("แหล่งข้อมูล", "ข้อมูลวิดีโอจาก YouTube ผ่าน NewPipe Extractor · ข้อมูลทั้งหมดเก็บไว้ในเครื่องนี้เท่านั้น") {}
+        rows.item("แหล่งข้อมูล", "ข้อมูลวิดีโอจาก YouTube ผ่าน NewPipe Extractor · ข้อมูลของคุณเก็บไว้ในเครื่องนี้เท่านั้น" +
+            if (Prefs.showDislikes) " · เปิดจำนวนไม่ชอบอยู่: รหัสวิดีโอที่เปิดจะถูกส่งไปที่ Return YouTube Dislike" else "") {}
+        rows.item("จำนวนไม่ชอบ", "ตัวเลขประมาณการจาก Return YouTube Dislike (returnyoutubedislike.com) ไม่ใช่ตัวเลขจริงจาก YouTube · " +
+            if (Prefs.showDislikes) "เปิดอยู่" else "ปิดอยู่ เปิดได้ที่ ความเป็นส่วนตัวและประวัติ") {
+            a.openElsewhere("https://returnyoutubedislike.com")
+        }
     }
 }

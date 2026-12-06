@@ -31,7 +31,7 @@ class LibraryDownloads(private val ctx: Context, private val box: LinearLayout) 
             val cur = nv.tag as? Downloads.Dl ?: return@setOnClickListener
             when (cur.status) {
                 Downloads.DONE -> ctx.openDownloaded(cur)
-                Downloads.PAUSED -> DownloadService.send(ctx, DownloadService.ACTION_START, cur.id)
+                Downloads.PAUSED -> DlNetwork.resume(ctx, cur.id)
                 Downloads.FAILED -> if (DlLogic.needsRedownload(cur.status, cur.total, cur.error)) Downloads.resetAndStart(ctx, cur.id)
                     else DownloadService.send(ctx, DownloadService.ACTION_START, cur.id)
                 else -> menu(nv, cur)
@@ -71,7 +71,7 @@ class LibraryDownloads(private val ctx: Context, private val box: LinearLayout) 
         when (d.status) {
             Downloads.DONE -> add("เล่น") { ctx.openDownloaded(d) }
             Downloads.RUNNING, Downloads.QUEUED -> add("หยุดชั่วคราว") { DownloadService.send(ctx, DownloadService.ACTION_PAUSE, d.id) }
-            Downloads.PAUSED -> add("ดาวน์โหลดต่อ") { DownloadService.send(ctx, DownloadService.ACTION_START, d.id) }
+            Downloads.PAUSED -> add("ดาวน์โหลดต่อ") { DlNetwork.resume(ctx, d.id) }
             Downloads.FAILED -> if (DlLogic.needsRedownload(d.status, d.total, d.error))
                 add("ดาวน์โหลดใหม่") { Downloads.resetAndStart(ctx, d.id) }
                 else add("ลองอีกครั้ง") { DownloadService.send(ctx, DownloadService.ACTION_START, d.id) }

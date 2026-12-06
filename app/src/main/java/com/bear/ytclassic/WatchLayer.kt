@@ -91,7 +91,7 @@ class WatchLayer private constructor(private val a: AppCompatActivity, private v
     private val header: WatchHeaderAdapter = WatchHeaderAdapter(a, WatchHeaderBridge(
         onMore = { moreSheet() },
         onComments = { openComments() },
-        onShare = { a.shareUrl(item.url) },
+        onShare = { a.shareFromWatch(item) },
         onSave = { a.saveToPlaylist(item) },
         onDownload = { Downloads.start(a, item, Playback.state.value.info?.takeIf { it.url == item.url }) },
         currentRating = { Likes.state(item.url) },
@@ -166,7 +166,7 @@ class WatchLayer private constructor(private val a: AppCompatActivity, private v
             override fun onControlsVisibility() = updateMinimizeButton()
             override fun openComments() = this@WatchLayer.openComments()
             override fun moreSheet() { this@WatchLayer.moreSheet() }
-            override fun share() = a.shareUrl(item.url)
+            override fun share() = a.shareFromWatch(item)
             override fun toggleFullscreen() = this@WatchLayer.toggleFullscreen()
             override fun rating() = Likes.state(item.url)
             override fun rate(value: Int) = this@WatchLayer.rate(value)

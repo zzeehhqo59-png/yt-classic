@@ -65,6 +65,7 @@ class LibraryViewModel : ViewModel() {
     fun renamePlaylist(id: Long, name: String) = write { Playlists.rename(id, name) }
     fun deletePlaylist(id: Long) = write { Playlists.delete(id) }
     fun createPlaylist(name: String) = write { Playlists.create(name) }
+    fun unsave(url: String) = write { SavedPlaylists.remove(url) }
 
     private fun write(block: () -> Unit) {
         viewModelScope.launch {
@@ -86,6 +87,7 @@ class LibraryViewModel : ViewModel() {
             downloads = dls.map { LibraryModel.DownloadInfo(it.id, it.thumb, it.audioOnly, it.created) },
             subscriptions = Subs.count(),
             watchedCount = History.count(),
+            saved = SavedPlaylists.all().map { LibraryModel.SavedInfo(it.url, it.title, it.owner, it.count, it.thumb, it.savedAt) },
         )
         return snap to dls
     }

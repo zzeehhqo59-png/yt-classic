@@ -3,6 +3,10 @@
     <TextView android:id="@+id/subsTitle" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:textColor="@color/text1" android:textSize="16sp" android:textStyle="bold"/>
     <TextView android:id="@+id/btnManage" android:layout_width="wrap_content" android:layout_height="wrap_content" android:padding="8dp" android:text="จัดการ" android:textColor="@color/link" android:textSize="14sp" android:background="?attr/selectableItemBackground"/>
   </LinearLayout>
+  <HorizontalScrollView android:id="@+id/groupBar" android:layout_width="match_parent" android:layout_height="wrap_content" android:scrollbars="none" android:visibility="gone">
+    <com.google.android.material.chip.ChipGroup android:id="@+id/groupChips" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:paddingStart="12dp" android:paddingEnd="12dp" app:singleLine="true" xmlns:app="http://schemas.android.com/apk/res-auto"/>
+  </HorizontalScrollView>
   <androidx.recyclerview.widget.RecyclerView android:id="@+id/channels" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingStart="4dp" android:clipToPadding="false"/>
   <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/divider"/>
 </LinearLayout>

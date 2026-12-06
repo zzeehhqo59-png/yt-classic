@@ -19,9 +19,48 @@ object SubsFormat {
         return JSONObject().put("app", "YT Classic").put("subscriptions", arr).toString(2)
     }
 
-    fun parse(raw: String): List<Channel> {
+    private val CHANNEL_ID = Regex("UC[A-Za-z0-9_-]{22}")
+    const val MAX_ENTRY_BYTES = 5L * 1024 * 1024
+    const val MAX_ZIP_BYTES = 30L * 1024 * 1024
+    const val MAX_ENTRIES = 5000
+
+    fun isZip(b: ByteArray) = b.size >= 4 && b[0] == 0x50.toByte() && b[1] == 0x4B.toByte() && b[2] == 3.toByte() && b[3] == 4.toByte()
+
+    /** 6.3.9: a file as picked: a whole Takeout .zip (any language folder names), a .csv or a NewPipe .json. */
+    fun parseBytes(bytes: ByteArray): List<Channel> =
+        if (isZip(bytes)) parseZip(bytes) else parse(bytes.toString(Charsets.UTF_8))
+
+    /** Reads every small .csv / .json inside (subscriptions file names are translated in Takeout); unrelated files give no channels. */
+    fun parseZip(bytes: ByteArray): List<Channel> {
+        val out = LinkedHashMap<String, Channel>()
+        var total = 0L; var entries = 0
+        java.util.zip.ZipInputStream(bytes.inputStream()).use { z ->
+            while (true) {
+                val e = z.nextEntry ?: break
+                if (++entries > MAX_ENTRIES) break
+                val name = e.name.lowercase()
+                if (e.isDirectory || !(name.endsWith(".csv") || name.endsWith(".json"))) continue
+                if (e.size > MAX_ENTRY_BYTES) continue
+                val buf = java.io.ByteArrayOutputStream(); val b = ByteArray(16 * 1024); var n = 0L; var tooBig = false
+                while (true) {
+                    val r = z.read(b); if (r < 0) break
+                    n += r; total += r
+                    if (n > MAX_ENTRY_BYTES || total > MAX_ZIP_BYTES) { tooBig = true; break }
+                    buf.write(b, 0, r)
+                }
+                if (total > MAX_ZIP_BYTES) break
+                if (tooBig) continue
+                val list = runCatching { parse(buf.toString("UTF-8"), strict = true) }.getOrDefault(emptyList())
+                list.forEach { out.putIfAbsent(it.url, it) }
+            }
+        }
+        return out.values.toList()
+    }
+
+    /** [strict]: inside a Takeout .zip only real channel ids (UC + 22) count, so other CSVs there add nothing. */
+    fun parse(raw: String, strict: Boolean = false): List<Channel> {
         val text = raw.removePrefix("\uFEFF")
-        return if (text.trimStart().startsWith("{")) parseNewPipe(text) else parseTakeoutCsv(text)
+        return if (text.trimStart().startsWith("{")) parseNewPipe(text) else parseTakeoutCsv(text, strict)
     }
 
     private fun parseNewPipe(text: String): List<Channel> {
@@ -33,11 +72,11 @@ object SubsFormat {
         }
     }
 
-    private fun parseTakeoutCsv(text: String): List<Channel> {
+    private fun parseTakeoutCsv(text: String, strict: Boolean): List<Channel> {
         val rows = text.lines().filter { it.isNotBlank() }.map { csvRow(it) }
         return rows.mapNotNull { r ->
             val id = r.getOrNull(0)?.trim().orEmpty()
-            if (!id.startsWith("UC")) return@mapNotNull null   // skips the header row (any language)
+            if (if (strict) !CHANNEL_ID.matches(id) else !id.startsWith("UC")) return@mapNotNull null   // skips the header row (any language)
             val url = r.getOrNull(1)?.trim()?.takeIf { it.startsWith("http") } ?: "https://www.youtube.com/channel/$id"
             Channel(url, r.getOrNull(2)?.trim().orEmpty(), null)
         }

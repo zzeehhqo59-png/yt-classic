@@ -97,6 +97,9 @@ object Captions {
         return name?.takeIf { it.isNotBlank() && !it.equals(tag, ignoreCase = true) } ?: tag
     }
 
+    /** 6.3.9 label of a saved caption file in the caption picker. */
+    fun label(tag: String, auto: Boolean) = displayLanguage(tag) + if (auto) " (สร้างอัตโนมัติ)" else ""
+
     /** Vertical/horizontal placement for [reposition], using ExoPlayer 2.19.1 Cue constants. */
     data class Placement(
         val line: Float,

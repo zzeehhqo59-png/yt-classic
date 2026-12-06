@@ -40,6 +40,13 @@ object DlLogic {
     fun needsRedownload(status: Int, total: Long, error: String?): Boolean =
         isTinyDone(status, total) || (status == 4 && (error?.contains("ไฟล์ไม่สมบูรณ์") == true || isTiny(total)))
 
+    /** 6.3.9 height cap: highest of [heights] at or below [cap] (0 = highest), else the lowest one; null if none. */
+    fun capHeight(heights: List<Int>, cap: Int): Int? {
+        val hs = heights.filter { it > 0 }.distinct()
+        if (hs.isEmpty()) return null
+        return if (cap <= 0) hs.max() else hs.filter { it <= cap }.maxOrNull() ?: hs.min()
+    }
+
     fun gateReason(kind: Int, live: Boolean, upcoming: Boolean, members: Boolean, paid: Boolean): String? = when {
         kind != 0 -> "ดาวน์โหลดได้เฉพาะวิดีโอทั่วไป (ไม่รวมไลฟ์สด)"
         live -> "ดาวน์โหลดได้เฉพาะวิดีโอทั่วไป (ไม่รวมไลฟ์สด)"

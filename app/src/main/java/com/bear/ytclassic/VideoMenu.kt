@@ -39,8 +39,18 @@ fun View.showVideoMenu(v: VideoItem, extra: List<Pair<String, () -> Unit>> = emp
         add("บันทึกลงในเพลย์ลิสต์…") { c.saveToPlaylist(v) }
         add("ดาวน์โหลด") { Downloads.start(c, v) }
     }
+    if (v.kind == 2) {
+        // 6.3.9 เพลย์ลิสต์ที่บันทึกไว้ (reference only)
+        if (SavedPlaylists.isSaved(v.url)) add("เลิกบันทึกเพลย์ลิสต์") {
+            SavedPlaylists.remove(v.url); Toast.makeText(c, "เลิกบันทึกเพลย์ลิสต์แล้ว", Toast.LENGTH_SHORT).show()
+        } else add("บันทึกเพลย์ลิสต์") {
+            SavedPlaylists.save(v.url, v.title, v.channel.ifBlank { null }, v.thumb, v.count.toLong())
+            Toast.makeText(c, "บันทึกไว้ที่ แท็บคุณ > เพลย์ลิสต์", Toast.LENGTH_SHORT).show()
+        }
+    }
     extra.forEach { (t, a) -> add(t, a) }
     add("แชร์") { c.shareUrl(v.url) }
+    add("เปิดในเบราว์เซอร์/แอปอื่น") { c.openElsewhere(v.url) }
     m.setOnMenuItemClickListener { actions[it.itemId](); true }
     m.show()
 }
@@ -49,9 +59,9 @@ fun Context.shareUrl(url: String) {
     startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url), "แชร์"))
 }
 
-fun Context.askName(title: String, initial: String, done: (String) -> Unit) {
+fun Context.askName(title: String, initial: String, hintText: String = "ชื่อเพลย์ลิสต์", done: (String) -> Unit) {
     val edit = EditText(this).apply {
-        setText(initial); setSelection(initial.length); hint = "ชื่อเพลย์ลิสต์"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        setText(initial); setSelection(initial.length); hint = hintText; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
         isSingleLine = true
     }
     val pad = (20 * resources.displayMetrics.density).toInt()

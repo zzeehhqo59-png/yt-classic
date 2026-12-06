@@ -6,5 +6,13 @@
       android:textColor="@color/text2" android:textSize="13sp" android:maxLines="1" android:ellipsize="end"/>
   <TextView android:id="@+id/btnPlay" android:layout_width="match_parent" android:layout_height="40dp" android:layout_marginStart="16dp" android:layout_marginEnd="16dp" android:layout_marginTop="12dp"
       android:gravity="center" android:textColor="#FFFFFF" android:textSize="15sp" android:textStyle="bold" android:background="@drawable/bg_play_episode"/>
+  <LinearLayout android:id="@+id/heroActions" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginStart="8dp" android:layout_marginEnd="8dp" android:layout_marginTop="8dp">
+    <TextView android:id="@+id/btnShuffle" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:gravity="center" android:paddingTop="8dp" android:paddingBottom="8dp"
+        android:background="?attr/selectableItemBackground" android:drawableTop="@drawable/ic_shuffle" android:drawablePadding="4dp" android:textColor="@color/text1" android:textSize="12sp" android:text="สุ่มเล่น" android:maxLines="1" android:ellipsize="end"/>
+    <TextView android:id="@+id/btnSave" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:gravity="center" android:paddingTop="8dp" android:paddingBottom="8dp"
+        android:background="?attr/selectableItemBackground" android:drawableTop="@drawable/ic_bookmark_border" android:drawablePadding="4dp" android:textColor="@color/text1" android:textSize="12sp" android:text="บันทึก" android:maxLines="1" android:ellipsize="end"/>
+    <TextView android:id="@+id/btnDownloadAll" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:gravity="center" android:paddingTop="8dp" android:paddingBottom="8dp"
+        android:background="?attr/selectableItemBackground" android:drawableTop="@drawable/ic_download" android:drawablePadding="4dp" android:textColor="@color/text1" android:textSize="12sp" android:text="ดาวน์โหลดทั้งหมด" android:maxLines="1" android:ellipsize="end"/>
+  </LinearLayout>
   <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="14dp" android:background="@color/divider"/>
 </LinearLayout>

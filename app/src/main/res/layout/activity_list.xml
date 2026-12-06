@@ -1,4 +1,4 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical" android:background="@color/bg">
   <LinearLayout android:layout_width="match_parent" android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical" android:background="@color/bg" android:elevation="4dp">
     <ImageButton android:id="@+id/btnBack" android:layout_width="48dp" android:layout_height="48dp" android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_back" android:contentDescription="@string/back"/>
@@ -6,8 +6,12 @@
       <TextView android:id="@+id/barTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:textColor="@color/text1" android:textSize="18sp"/>
       <TextView android:id="@+id/barSub" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:textColor="@color/text2" android:textSize="12sp" android:visibility="gone"/>
     </LinearLayout>
+    <ImageButton android:id="@+id/btnSearch" android:layout_width="48dp" android:layout_height="48dp" android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_search" android:contentDescription="ค้นหาในประวัติการดู" android:visibility="gone"/>
     <ImageButton android:id="@+id/btnMenu" android:layout_width="48dp" android:layout_height="48dp" android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_more_vert" android:contentDescription="@string/more" android:visibility="gone"/>
   </LinearLayout>
+  <EditText android:id="@+id/historySearch" android:layout_width="match_parent" android:layout_height="44dp" android:layout_marginStart="12dp" android:layout_marginEnd="12dp" android:layout_marginTop="4dp"
+      android:hint="ค้นหาในประวัติการดู" android:inputType="text" android:imeOptions="actionSearch" android:maxLines="1" android:paddingStart="14dp" android:paddingEnd="14dp"
+      android:background="@drawable/bg_search_field" android:textColor="@color/text1" android:textColorHint="@color/text2" android:textSize="15sp" android:visibility="gone"/>
   <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
     <androidx.recyclerview.widget.RecyclerView android:id="@+id/video_list" android:layout_width="match_parent" android:layout_height="match_parent"/>
     <ProgressBar android:id="@+id/progress" android:layout_width="40dp" android:layout_height="40dp" android:layout_gravity="center" android:indeterminateTint="#FF0000" android:visibility="gone"/>

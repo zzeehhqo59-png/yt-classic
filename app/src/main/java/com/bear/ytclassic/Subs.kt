@@ -17,6 +17,9 @@ object Subs {
     @Volatile var version = 0L
         private set
 
+    /** 6.3.9: after a backup restore wrote the table directly. */
+    fun changedOutside() { urls = null; version++ }
+
     /** Canonical https://www.youtube.com/channel/UC... form when possible. */
     fun normalize(url: String): String =
         runCatching { ServiceList.YouTube.channelLHFactory.fromUrl(url.trim()).url }.getOrDefault(url.trim())
@@ -81,6 +84,7 @@ object Subs {
 
     fun remove(url: String) {
         helper.writableDatabase.delete("subs", "url=?", arrayOf(normalize(url)))
+        runCatching { SubGroups.removeChannel(url) }
         urls = urls?.minus(normalize(url))
         version++
     }
@@ -118,10 +122,10 @@ object Subs {
         result
     }
 
-    /** NewPipe subscriptions export (JSON) or YouTube Takeout subscriptions.csv. */
+    /** NewPipe subscriptions export (JSON), YouTube Takeout subscriptions.csv, or the whole Takeout .zip (6.3.9). */
     suspend fun importFile(c: Context, uri: Uri): ImportResult = withContext(Dispatchers.IO) {
         val stream = c.contentResolver.openInputStream(uri) ?: throw IllegalArgumentException("cannot open file")
-        val list = SubsFormat.parse(stream.use { it.readBytes().toString(Charsets.UTF_8) })
+        val list = SubsFormat.parseBytes(stream.use { it.readBytes() })
         if (list.isEmpty()) throw IllegalArgumentException("no channels")
         addAll(list)
     }

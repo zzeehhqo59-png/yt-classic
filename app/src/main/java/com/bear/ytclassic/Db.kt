@@ -10,7 +10,7 @@ import androidx.appcompat.app.AppCompatDelegate
 
 /** App database ytclassic.db (subscriptions, history, playlists). */
 object Db {
-    const val VERSION = 9
+    const val VERSION = 10
     lateinit var helper: SQLiteOpenHelper
     val r: SQLiteDatabase get() = helper.readableDatabase
     val w: SQLiteDatabase get() = helper.writableDatabase
@@ -22,9 +22,9 @@ object Db {
         helper = object : SQLiteOpenHelper(c.applicationContext, "ytclassic.db", null, VERSION) {
             override fun onCreate(db: SQLiteDatabase) {
                 db.execSQL("CREATE TABLE subs (url TEXT PRIMARY KEY, name TEXT NOT NULL, avatar TEXT, subscribers INTEGER NOT NULL DEFAULT -1, added INTEGER NOT NULL)")
-                createV2(db); createV3(db); createV4(db); createV6(db); createV7(db); createV8(db); createV9(db)
+                createV2(db); createV3(db); createV4(db); createV6(db); createV7(db); createV8(db); createV9(db); createV10(db)
             }
-            override fun onUpgrade(db: SQLiteDatabase, o: Int, n: Int) { if (o < 2) createV2(db); if (o < 3) createV3(db); if (o < 4) createV4(db); if (o in 2..4) rekeyHistory(db); if (o < 6) createV6(db); if (o < 7) createV7(db); if (o < 8) createV8(db); if (o < 9) createV9(db) }
+            override fun onUpgrade(db: SQLiteDatabase, o: Int, n: Int) { if (o < 2) createV2(db); if (o < 3) createV3(db); if (o < 4) createV4(db); if (o in 2..4) rekeyHistory(db); if (o < 6) createV6(db); if (o < 7) createV7(db); if (o < 8) createV8(db); if (o < 9) createV9(db); if (o < 10) createV10(db) }
         }
     }
 
@@ -44,6 +44,9 @@ object Db {
 
     /** 6.3.8: category of opened videos for news detection (new table only; existing data untouched). */
     private fun createV9(db: SQLiteDatabase) { db.execSQL(NewsCategory.ddl()) }
+
+    /** 6.3.9: playlist order column (backfilled to today's order) + saved playlists + subscription groups. */
+    private fun createV10(db: SQLiteDatabase) { DbV10.statements().forEach { db.execSQL(it) } }
 
     private fun createV7(db: SQLiteDatabase) {
         db.execSQL(markFinishedWatchProgressSql())
@@ -159,6 +162,14 @@ object History {
             buildList { while (c.moveToNext()) add(Entry(Db.video(c), c.getLong(9), c.getInt(10))) }
         }
 
+    /** 6.3.9: search the whole history by title or channel (newest first). */
+    fun search(q: String, limit: Int = 1000): List<Entry> {
+        val like = HistoryGrouping.likePattern(q)
+        return Db.r.rawQuery("SELECT ${Db.VCOLS}, watched_at, watch_count, short_form FROM history WHERE ${HistoryGrouping.SEARCH_WHERE} ORDER BY watched_at DESC LIMIT $limit", arrayOf(like, like)).use { c ->
+            buildList { while (c.moveToNext()) add(Entry(Db.video(c), c.getLong(9), c.getInt(10))) }
+        }
+    }
+
     /** url -> title for the given videos that are in the history. */
     fun titles(urls: List<String>): Map<String, String> = urls.chunked(500).flatMap { part ->
         Db.r.rawQuery("SELECT url, title FROM history WHERE url IN (${part.joinToString(",") { "?" }})", part.toTypedArray()).use { c ->
@@ -187,6 +198,8 @@ object History {
         }
     fun remove(url: String) { Db.w.delete("history", "url=?", arrayOf(url)); version++ }
     fun clear() { Db.w.delete("history", null, null); version++ }
+    /** 6.3.9: after a backup restore wrote the table directly. */
+    fun changedOutside() { version++ }
     fun count(): Int = Db.r.rawQuery("SELECT COUNT(*) FROM history", null).use { it.moveToFirst(); it.getInt(0) }
     @Volatile var version = 0L
         private set
@@ -210,11 +223,13 @@ object Playlists {
         Db.w.delete("playlist_items", "playlist_id=?", arrayOf("$id")); Db.w.delete("playlists", "id=?", arrayOf("$id"))
     }
     fun contains(id: Long, url: String): Boolean = Db.r.rawQuery("SELECT 1 FROM playlist_items WHERE playlist_id=? AND url=?", arrayOf("$id", url)).use { it.moveToFirst() }
-    fun add(id: Long, v: VideoItem): Boolean =
-        Db.w.insertWithOnConflict("playlist_items", null, Db.values(v).apply { put("playlist_id", id); put("added", System.currentTimeMillis()) }, SQLiteDatabase.CONFLICT_IGNORE) != -1L
+    fun add(id: Long, v: VideoItem): Boolean {
+        val pos = Db.r.rawQuery(PlaylistOrder.nextPosSql(id == WATCH_LATER), arrayOf("$id")).use { if (it.moveToFirst()) it.getLong(0) else 1L }
+        return Db.w.insertWithOnConflict("playlist_items", null, Db.values(v).apply { put("playlist_id", id); put("added", System.currentTimeMillis()); put("pos", pos) }, SQLiteDatabase.CONFLICT_IGNORE) != -1L
+    }
     fun remove(id: Long, url: String) { Db.w.delete("playlist_items", "playlist_id=? AND url=?", arrayOf("$id", url)) }
     fun clear(id: Long) { Db.w.delete("playlist_items", "playlist_id=?", arrayOf("$id")) }
-    fun items(id: Long): List<VideoItem> = Db.r.rawQuery("SELECT ${Db.VCOLS}, short_form FROM playlist_items WHERE playlist_id=? ORDER BY added ${if (id == WATCH_LATER) "DESC" else "ASC"}", arrayOf("$id"))
+    fun items(id: Long): List<VideoItem> = Db.r.rawQuery("SELECT ${Db.VCOLS}, short_form FROM playlist_items WHERE playlist_id=? ${PlaylistOrder.ORDER}", arrayOf("$id"))
         .use { c -> buildList { while (c.moveToNext()) add(Db.video(c)) } }
 }
 
@@ -285,6 +300,14 @@ object Prefs {
         val neu = if (old == 2) Captions.POS_RIGHT else Captions.POS_CENTER
         p.edit().putInt("cc_pos", neu).putBoolean("cc_pos_bottom", true).apply()
     }
+    /** 6.3.9: ปรับเสียงให้คงที่ (DynamicsProcessing, Android 9+), off by default. */
+    var stableVolume: Boolean get() = b("stable_volume", false); set(v) = setB("stable_volume", v)
+    /** 6.3.9: save captions with video downloads. */
+    var dlSubs: Boolean get() = b("dl_subs", true); set(v) = setB("dl_subs", v)
+    /** 6.3.9: downloads on mobile data (DlNetworkPolicy.ALLOW / ASK / WIFI_ONLY), default ask. */
+    var dlMobile: Int get() = p.getInt("dl_mobile", DlNetworkPolicy.ASK); set(v) = p.edit().putInt("dl_mobile", v).apply()
+    /** 6.3.9: dislike estimate from Return YouTube Dislike (sends the video id there), off by default. */
+    var showDislikes: Boolean get() = b("show_dislikes", false); set(v) = setB("show_dislikes", v)
     /** คลังวิดีโอ sort on the คุณ page (LibraryModel.Sort name). */
     var librarySort: String
         get() = p.getString("library_sort", "") ?: ""

@@ -14,6 +14,9 @@ open class YtActivity : AppCompatActivity() {
         ScreenAwake.bind(this)
     }
 
+    override fun onStart() { super.onStart(); DlNetwork.onScreenStart(this) }
+    override fun onStop() { DlNetwork.onScreenStop(this); super.onStop() }
+
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         WatchLayer.of(this)?.onUserLeaveHint()

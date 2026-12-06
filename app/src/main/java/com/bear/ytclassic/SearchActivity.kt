@@ -38,6 +38,7 @@ class SearchActivity : YtActivity() {
     private var filter = "all"
     private var lastQuery = ""
     private lateinit var filterBar: View
+    private lateinit var hint: TextView
     private var sugJob: Job? = null
     private var searchJob: Job? = null
     private var pager: Pager? = null
@@ -78,6 +79,7 @@ class SearchActivity : YtActivity() {
             } else false
         }
         filterBar = findViewById(R.id.filterBar)
+        hint = findViewById(R.id.searchHint)
         val chips = findViewById<com.google.android.material.chip.ChipGroup>(R.id.chips)
         val filters = Repo.searchFilters()
         if (filters.none { it.first == filter }) filter = filters.firstOrNull()?.first ?: "videos"
@@ -103,6 +105,7 @@ class SearchActivity : YtActivity() {
     }
 
     private fun showSuggestions() {
+        hint.visibility = View.GONE
         suggestions.visibility = View.VISIBLE
         message.visibility = View.GONE
         filterBar.visibility = View.GONE
@@ -152,6 +155,7 @@ class SearchActivity : YtActivity() {
         results.visibility = View.VISIBLE
         message.visibility = View.GONE
         resAdapter.set(emptyList())
+        hint.visibility = View.GONE
         progress.visibility = View.VISIBLE
         searchJob?.cancel()
         searchJob = lifecycleScope.launch {
@@ -160,6 +164,7 @@ class SearchActivity : YtActivity() {
                 pager = p
                 val items = p.next()
                 resAdapter.set(items)
+                if (items.isNotEmpty()) showHint(text, SearchHint.read(p))
                 if (items.isEmpty()) { message.setText(R.string.no_results); message.visibility = View.VISIBLE }
             } catch (e: CancellationException) { throw e
             } catch (e: Throwable) {
@@ -167,6 +172,22 @@ class SearchActivity : YtActivity() {
                 message.text = Errors.list(e); message.visibility = View.VISIBLE
             } finally { progress.visibility = View.GONE }
         }
+    }
+
+    /** 6.3.9 "คุณหมายถึง…" / "แสดงผลของ…" above the first page of results. */
+    private fun showHint(query: String, h: SearchHint.Hint?) {
+        val line = SearchHint.line(query, h)
+        hint.visibility = if (line == null) View.GONE else View.VISIBLE
+        if (line == null || h == null) return
+        val sp = android.text.SpannableStringBuilder(line.first)
+        val st = sp.length
+        sp.append(h.suggestion)
+        sp.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), st, sp.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        if (!h.corrected) sp.setSpan(android.text.style.ForegroundColorSpan(androidx.core.content.ContextCompat.getColor(this, R.color.link)), st, sp.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        sp.append(line.second)
+        hint.text = sp
+        hint.isClickable = !h.corrected
+        hint.setOnClickListener(if (h.corrected) null else View.OnClickListener { submit(h.suggestion) })
     }
 
     private fun loadMore() {

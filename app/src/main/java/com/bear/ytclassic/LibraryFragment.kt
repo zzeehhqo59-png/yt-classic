@@ -154,6 +154,7 @@ class LibraryFragment : Fragment() {
         LibraryModel.Kind.PLAYLIST -> R.drawable.ic_playlist
         LibraryModel.Kind.DOWNLOADS -> R.drawable.ic_download
         LibraryModel.Kind.CREATE -> R.drawable.ic_add
+        LibraryModel.Kind.SAVED -> R.drawable.ic_playlist
     }
 
     private fun open(r: LibraryModel.Row) {
@@ -165,13 +166,19 @@ class LibraryFragment : Fragment() {
                 if (vm.ui.value.snapshot.downloads.isEmpty()) Toast.makeText(ctx, "ยังไม่มีวิดีโอที่ดาวน์โหลด", Toast.LENGTH_SHORT).show()
                 else vm.select(LibraryModel.Filter.DOWNLOADED)
             LibraryModel.Kind.WATCH_LATER, LibraryModel.Kind.PLAYLIST -> r.playlistId?.let { startActivity(VideoListActivity.local(ctx, it)) }
+            LibraryModel.Kind.SAVED -> r.url?.let { startActivity(SeriesActivity.intent(ctx, it, r.title, null)) }
         }
     }
 
     /** ⋮ menu (rename / delete) for the user's own playlists. */
     private fun playlistMenu(r: LibraryModel.Row) {
-        val id = r.playlistId ?: return
         val ctx = requireContext()
+        if (r.kind == LibraryModel.Kind.SAVED) {
+            val url = r.url ?: return
+            AlertDialog.Builder(ctx).setTitle(r.title).setItems(arrayOf("เลิกบันทึกเพลย์ลิสต์")) { _, _ -> vm.unsave(url) }.show()
+            return
+        }
+        val id = r.playlistId ?: return
         AlertDialog.Builder(ctx).setTitle(r.title).setItems(arrayOf("เปลี่ยนชื่อ", "ลบเพลย์ลิสต์")) { _, w ->
             if (w == 0) ctx.askName("เปลี่ยนชื่อเพลย์ลิสต์", r.title) { vm.renamePlaylist(id, it) }
             else AlertDialog.Builder(ctx).setMessage("ลบเพลย์ลิสต์ ${r.title} ใช่ไหม")

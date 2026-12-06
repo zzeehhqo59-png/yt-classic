@@ -34,11 +34,24 @@ fun TextView.bindSubscribe(channel: () -> Channel?, onChange: () -> Unit = {}, c
     setOnClickListener {
         val ch = channel() ?: return@setOnClickListener
         if (Subs.isSubscribed(ch.url)) {
-            AlertDialog.Builder(context)
-                .setMessage("เลิกติดตาม ${ch.name} ใช่ไหม")
-                .setPositiveButton("เลิกติดตาม") { _, _ -> write({ Subs.remove(ch.url) }) {} }
-                .setNegativeButton("ยกเลิก", null)
-                .show()
+            val confirm = {
+                AlertDialog.Builder(context)
+                    .setMessage("เลิกติดตาม ${ch.name} ใช่ไหม")
+                    .setPositiveButton("เลิกติดตาม") { _, _ -> write({ Subs.remove(ch.url) }) {} }
+                    .setNegativeButton("ยกเลิก", null)
+                    .show()
+                Unit
+            }
+            // 6.3.9: once channel groups exist, the same tap also offers "จัดกลุ่ม…" (no long-press)
+            val owner = findViewTreeLifecycleOwner()
+            if (owner == null) confirm()
+            else owner.lifecycleScope.launch {
+                val hasGroups = withContext(Dispatchers.IO) { runCatching { SubGroups.all().isNotEmpty() }.getOrDefault(false) }
+                if (!hasGroups) confirm()
+                else AlertDialog.Builder(context).setTitle(ch.name).setItems(arrayOf("จัดกลุ่ม…", "เลิกติดตาม")) { _, w ->
+                    if (w == 0) context.pickGroupsFor(owner.lifecycleScope, ch) else confirm()
+                }.setNegativeButton("ยกเลิก", null).show()
+            }
         } else {
             write({ Subs.add(ch) }) { Toast.makeText(context, "ติดตาม ${ch.name} แล้ว", Toast.LENGTH_SHORT).show() }
         }

@@ -30,7 +30,13 @@ class VideoListActivity : YtActivity() {
     private lateinit var mode: String
     private var plId = 0L
     private lateinit var adapter: VideoAdapter
-    private val header = PlaylistHeaderAdapter({ playFrom(0) }, { setFilter(it) })
+    private val header = PlaylistHeaderAdapter({ playFrom(0) }, { setFilter(it) }, onShuffle = { shuffleAll() }, onDownloadAll = { downloadAll() })
+    private lateinit var reorder: PlaylistReorder
+    private val reorderBack = object : androidx.activity.OnBackPressedCallback(false) { override fun handleOnBackPressed() { endReorder() } }
+    /** History: url -> watched_at for the day labels; search query (blank = all). */
+    private var watchedAt: Map<String, Long> = emptyMap()
+    private var query = ""
+    private var searchJob: Job? = null
     private var allItems: List<VideoItem> = emptyList()
     private var filter = PlaylistFilter.ALL
     private var remoteOwner: String? = null
@@ -50,13 +56,19 @@ class VideoListActivity : YtActivity() {
         plId = intent.getLongExtra("id", 0)
         message = findViewById(R.id.message)
         progress = findViewById(R.id.progress)
-        findViewById<View>(R.id.btnBack).setOnClickListener { if (!WatchLayer.consumeBack(this)) finish() }
+        findViewById<View>(R.id.btnBack).setOnClickListener { if (WatchLayer.consumeBack(this)) return@setOnClickListener; if (reorder.active) endReorder() else finish() }
         adapter = VideoAdapter(false, onMore = { v, item -> moreFor(v, item) }, canHide = mode == "history") { v ->
             if (mode == "history") openVideo(v) else playFrom(adapter.items.indexOfFirst { it.url == v.url })
         }
         val list = findViewById<RecyclerView>(R.id.video_list)
         list.layoutManager = LinearLayoutManager(this)
         list.adapter = if (mode == "history") adapter else ConcatAdapter(header, adapter)
+        reorder = PlaylistReorder(list) { urls -> lifecycleScope.launch(Dispatchers.IO) { PlaylistOrder.save(plId, urls) } }
+        onBackPressedDispatcher.addCallback(this, reorderBack)
+        if (mode == "history") {
+            list.addItemDecoration(DayHeaderDecoration { pos -> adapter.items.getOrNull(pos)?.let { watchedAt[it.url] } })
+            setupHistorySearch()
+        }
         val menu = findViewById<View>(R.id.btnMenu)
         when (mode) {
             "history" -> { setTitleText("ประวัติการดู"); menu.visibility = View.VISIBLE; menu.setOnClickListener { topMenu(it) } }
@@ -67,6 +79,7 @@ class VideoListActivity : YtActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (reorder.active) return
         if (mode != "remote") reloadLocal() else adapter.refreshProgress()
     }
 
@@ -78,9 +91,11 @@ class VideoListActivity : YtActivity() {
     private fun reloadLocal() {
         val items: List<VideoItem>
         if (mode == "history") {
-            items = History.recent(1000).map { it.video.copy(age = "ดูเมื่อ " + Fmt.ageMs(it.watchedAt, "")) }
+            val entries = if (query.isBlank()) History.recent(1000) else History.search(query, 1000)
+            watchedAt = entries.associate { it.video.url to it.watchedAt }
+            items = entries.map { it.video.copy(age = "ดูเมื่อ " + Fmt.ageMs(it.watchedAt, "")) }
             setTitleText("ประวัติการดู", if (items.isNotEmpty()) "${items.size} วิดีโอ" else null)
-            message.text = "ยังไม่มีวิดีโอที่ดู\nวิดีโอที่คุณดูจะแสดงที่นี่"
+            message.text = if (query.isBlank()) "ยังไม่มีวิดีโอที่ดู\nวิดีโอที่คุณดูจะแสดงที่นี่" else "ไม่พบ \"$query\" ในประวัติการดู"
         } else if (mode == "liked") {
             items = Availability.apply(Likes.liked())
             setTitleText("วิดีโอที่ชอบ", "${items.size} วิดีโอ")
@@ -121,7 +136,7 @@ class VideoListActivity : YtActivity() {
     private fun setHeader(title: String, owner: String?, items: List<VideoItem>, count: Int = items.size) {
         val cover = items.firstOrNull { PlayQueue.isPlayable(it) && it.thumb != null }?.thumb ?: items.firstOrNull()?.thumb
         val showFilter = mode == "liked" || mode == "local"
-        header.set(PlaylistHeaderAdapter.Info(title, owner, count, cover, items.any { PlayQueue.isPlayable(it) }, showFilter, filter))
+        header.set(PlaylistHeaderAdapter.Info(title, owner, count, cover, items.any { PlayQueue.isPlayable(it) }, showFilter, filter, showTools = showFilter))
     }
 
     /** "เล่นทั้งหมด" / tapping a video: play the list in order from [index], skipping videos that can't be played. */
@@ -148,6 +163,70 @@ class VideoListActivity : YtActivity() {
             }.setNegativeButton("ยกเลิก", null).show()
     }
 
+    /** 6.3.9 สุ่มเล่น / ดาวน์โหลดทั้งหมด for the list as filtered. */
+    private fun shuffleAll() {
+        val name = findViewById<TextView>(R.id.barTitle).text.toString().trim().ifBlank { null }
+        val first = ShufflePlay.start(adapter.items.toList(), name)
+        if (first == null) Toast.makeText(this, "ไม่มีวิดีโอที่เล่นได้ในเพลย์ลิสต์นี้", Toast.LENGTH_SHORT).show() else openVideo(first)
+    }
+
+    private fun downloadAll() = PlaylistDownload.start(this, lifecycleScope, adapter.items.toList())
+
+    /** 6.3.9 เรียงลำดับ: whole list (filter ทั้งหมด), handles only in this mode (D15). */
+    private fun startReorder() {
+        if (filter != PlaylistFilter.ALL) setFilter(PlaylistFilter.ALL)
+        if (allItems.size < 2) { Toast.makeText(this, "มีวิดีโอไม่พอให้เรียง", Toast.LENGTH_SHORT).show(); return }
+        reorder.start(allItems)
+        reorderBack.isEnabled = true
+        message.visibility = View.GONE
+        findViewById<TextView>(R.id.barSub).apply { text = "ลาก ≡ เพื่อเรียงลำดับ · กดย้อนกลับเมื่อเสร็จ"; visibility = View.VISIBLE }
+        findViewById<View>(R.id.btnMenu).visibility = View.GONE
+    }
+
+    private fun endReorder() {
+        reorder.stop()
+        reorderBack.isEnabled = false
+        findViewById<View>(R.id.btnMenu).visibility = View.VISIBLE
+        reloadLocal()
+    }
+
+    /** 6.3.9 นำวิดีโอที่ดูแล้วออก (watched to the end or 15 s or less left). */
+    private fun removeWatched() {
+        val done = PlaylistTools.watched(allItems, History.progressMap())
+        if (done.isEmpty()) { Toast.makeText(this, "ยังไม่มีวิดีโอที่ดูจบในเพลย์ลิสต์นี้", Toast.LENGTH_SHORT).show(); return }
+        AlertDialog.Builder(this).setMessage("นำวิดีโอที่ดูแล้ว ${done.size} รายการออกใช่ไหม")
+            .setPositiveButton("นำออก") { _, _ ->
+                done.forEach { Playlists.remove(plId, it.url) }
+                Toast.makeText(this, "นำออกแล้ว ${done.size} รายการ", Toast.LENGTH_SHORT).show()
+                reloadLocal()
+            }.setNegativeButton("ยกเลิก", null).show()
+    }
+
+    /** 6.3.9 search the whole history (D12). */
+    private fun setupHistorySearch() {
+        val field = findViewById<android.widget.EditText>(R.id.historySearch)
+        findViewById<View>(R.id.btnSearch).apply {
+            visibility = View.VISIBLE
+            setOnClickListener {
+                val show = field.visibility != View.VISIBLE
+                field.visibility = if (show) View.VISIBLE else View.GONE
+                val imm = getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+                if (show) { field.requestFocus(); imm?.showSoftInput(field, 0) }
+                else { imm?.hideSoftInputFromWindow(field.windowToken, 0); field.setText("") }
+            }
+        }
+        field.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                val q = s?.toString().orEmpty().trim()
+                if (q == query) return
+                searchJob?.cancel()
+                searchJob = lifecycleScope.launch { kotlinx.coroutines.delay(250); query = q; reloadLocal() }
+            }
+        })
+    }
+
     private fun moreFor(anchor: View, v: VideoItem) {
         val extra = when (mode) {
             "history" -> listOf("นำออกจากประวัติการดู" to { History.remove(v.url); reloadLocal() })
@@ -165,6 +244,8 @@ class VideoListActivity : YtActivity() {
         } else {
             m.menu.add("นำวิดีโอที่ไม่พร้อมใช้งานออกทั้งหมด").setOnMenuItemClickListener { removeUnavailable(); true }
             if (mode == "liked") { m.show(); return }
+            m.menu.add("เรียงลำดับ").setOnMenuItemClickListener { startReorder(); true }
+            m.menu.add("นำวิดีโอที่ดูแล้วออก").setOnMenuItemClickListener { removeWatched(); true }
             if (plId != Playlists.WATCH_LATER) {
                 m.menu.add("เปลี่ยนชื่อ").setOnMenuItemClickListener {
                     askName("เปลี่ยนชื่อเพลย์ลิสต์", Playlists.get(plId)?.name.orEmpty()) { Playlists.rename(plId, it); reloadLocal() }; true

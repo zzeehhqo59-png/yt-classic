@@ -36,6 +36,10 @@ class SubsFragment : Fragment() {
     private var root: View? = null
     /** Shown in the header; read on IO with the list (no SQLite on the main thread). */
     private var subsCount = 0
+    /** 6.3.9 channel groups: chips filter the loaded feed (null keys = all, page as before). */
+    private val groups = SubsGroupChips({ viewLifecycleOwner.lifecycleScope }) { applyGroup() }
+    private var lastFeed: List<VideoItem>? = null
+    private var lastSubs: List<Channel> = emptyList()
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, s: Bundle?): View =
         inflater.inflate(R.layout.fragment_list, container, false)
@@ -64,6 +68,12 @@ class SubsFragment : Fragment() {
         super.onResume()
         if (::videos.isInitialized) { videos.refreshProgress(); row.render() }
         if (!isHidden && loadedVersion != -1L && loadedVersion != Subs.version) load(force = false)
+        else if (groups.stale && ::videos.isInitialized) viewLifecycleOwner.lifecycleScope.launch { groups.reload(); applyGroup() }
+    }
+
+    private fun applyGroup() {
+        showChannels(lastSubs)
+        lastFeed?.let { showFeed(it) }
     }
 
     private fun load(force: Boolean) {
@@ -77,6 +87,7 @@ class SubsFragment : Fragment() {
         loadedVersion = Subs.version
         job = viewLifecycleOwner.lifecycleScope.launch {
             val subs = withContext(Dispatchers.IO) { Subs.all() }
+            groups.reload()
             showChannels(subs)
             if (subs.isEmpty()) {
                 showFeed(emptyList()); refresh.isRefreshing = false; progress.visibility = View.GONE
@@ -114,7 +125,9 @@ class SubsFragment : Fragment() {
 
     /** Live now on top, then the เกี่ยวข้องที่สุด row (re-picked from these videos), then the newest uploads. */
     private fun showFeed(items: List<VideoItem>) {
-        val (live, rest) = SubsFeedOrder.sort(items).partition { it.live }
+        lastFeed = items
+        val (live, rest) = SubsFeedOrder.sort(SubGroupFilter.feed(items, groups.keys)).partition { it.live }
+        row.groupView = groups.keys != null
         lives.set(live)
         videos.set(rest)
         latestTitle.visible = rest.isNotEmpty()
@@ -126,7 +139,8 @@ class SubsFragment : Fragment() {
 
     private fun showChannels(subs: List<Channel>) {
         subsCount = subs.size
-        channels.set(subs)
+        lastSubs = subs
+        channels.set(SubGroupFilter.channels(subs, groups.keys))
         header.visible = subs.isNotEmpty()
         if (header.visible) header.notifyItemChanged(0)
     }
@@ -135,13 +149,19 @@ class SubsFragment : Fragment() {
         val ctx = requireContext()
         val list = withContext(Dispatchers.IO) { Subs.all() }
         if (list.isEmpty()) return@launch
+        val scope = viewLifecycleOwner.lifecycleScope
+        val regroup = { scope.launch { groups.reload(); applyGroup() }; Unit }
         AlertDialog.Builder(ctx)
             .setTitle("ช่องที่ติดตาม")
-            .setItems(list.map { it.name }.toTypedArray()) { _, w ->
-                val ch = list[w]
-                AlertDialog.Builder(ctx).setItems(arrayOf("เปิดช่อง", "เลิกติดตาม")) { _, a ->
-                    if (a == 0) ctx.openChannel(ch.url, ch.name, ch.avatar)
-                    else lifecycleScope.launch { withContext(Dispatchers.IO) { Subs.remove(ch.url) }; load(force = false) }
+            .setItems((listOf("กลุ่มช่อง…") + list.map { it.name }).toTypedArray()) { _, w ->
+                if (w == 0) { ctx.manageGroups(scope, regroup); return@setItems }
+                val ch = list[w - 1]
+                AlertDialog.Builder(ctx).setItems(arrayOf("เปิดช่อง", "จัดกลุ่ม…", "เลิกติดตาม")) { _, a ->
+                    when (a) {
+                        0 -> ctx.openChannel(ch.url, ch.name, ch.avatar)
+                        1 -> ctx.pickGroupsFor(scope, ch, regroup)
+                        else -> lifecycleScope.launch { withContext(Dispatchers.IO) { Subs.remove(ch.url) }; load(force = false) }
+                    }
                 }.setNegativeButton("ยกเลิก", null).show()
             }.setNegativeButton("ปิด", null).show()
     }
@@ -162,6 +182,7 @@ class SubsFragment : Fragment() {
         override fun onBindViewHolder(h: RecyclerView.ViewHolder, position: Int) {
             val n = subsCount
             h.itemView.findViewById<TextView>(R.id.subsTitle).text = "ช่องที่ติดตาม ($n)"
+            groups.bind(h.itemView.findViewById(R.id.groupBar), h.itemView.findViewById(R.id.groupChips))
         }
     }
 }

@@ -19,6 +19,9 @@ class SubsRelevantRow(private val fragment: Fragment, val adapter: RelevantRowAd
     private val hiddenUrls = HashSet<String>()
     private val hiddenChannels = HashSet<String>()
 
+    /** 6.3.9: a channel group is picked; the row stays an "all channels" section, so it is hidden. */
+    var groupView = false
+
     suspend fun load(feed: List<VideoItem>) {
         input = withContext(Dispatchers.IO) { runCatching { Recommender.subsCandidates(feed) }.getOrDefault(input) }
         render()
@@ -28,7 +31,7 @@ class SubsRelevantRow(private val fragment: Fragment, val adapter: RelevantRowAd
     fun render() {
         adapter.progress = input.progress
         val list = SubsRelevant.pick(input.cands, System.currentTimeMillis(), input::seen, hiddenUrls, hiddenChannels)
-        adapter.set(list, Prefs.showRelevantRow)
+        adapter.set(list, Prefs.showRelevantRow && !groupView)
     }
 
     fun menu(anchor: View, v: VideoItem) = anchor.showVideoMenu(v, listOf(

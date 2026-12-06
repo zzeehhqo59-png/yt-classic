@@ -167,7 +167,7 @@ class Features638Test {
             c.createStatement().use { st -> st.executeQuery("SELECT COUNT(*) FROM news_cat").use { assertEquals(0, it.getInt(1)) } }
         }
         val db = src("Db.kt")
-        assertTrue(db.contains("const val VERSION = 9"))
+        assertTrue("v9 or later", Regex("const val VERSION = (\\d+)").find(db)!!.groupValues[1].toInt() >= 9)
         assertTrue(db.contains("if (o < 9) createV9(db)"))
         assertTrue(db.contains("createV8(db); createV9(db)"))
         assertTrue(db.contains("db.execSQL(NewsCategory.ddl())"))
@@ -234,7 +234,7 @@ class Features638Test {
 
     @Test fun versionIs638() {
         val g = File(main.parentFile.parentFile, "build.gradle.kts").readText()
-        assertTrue(g.contains("versionName = \"6.3.8\""))
-        assertTrue(g.contains("versionCode = 7040"))
+        // 6.3.9 moved on; only check the code never goes backwards
+        assertTrue(Regex("versionCode = (\\d+)").find(g)!!.groupValues[1].toInt() >= 7040)
     }
 }

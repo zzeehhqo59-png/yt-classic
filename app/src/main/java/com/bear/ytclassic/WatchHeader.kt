@@ -10,6 +10,8 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.text.HtmlCompat
 import androidx.recyclerview.widget.RecyclerView
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import org.schabi.newpipe.extractor.stream.Description
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamType
@@ -47,7 +49,19 @@ class WatchHeaderAdapter(private val a: AppCompatActivity, private val cb: Callb
     /** The current chapter changed: only the chapter row is rebound. */
     fun chapterChanged() = notifyItemChanged(0, CHAPTER)
 
-    fun reset() { likes = ""; desc = ""; subCount = -1; stats = "" }
+    fun reset() { likes = ""; desc = ""; subCount = -1; stats = ""; dislikes = ""; rydJob?.cancel() }
+
+    /** 6.3.9 "≈N" next to 👎 (Return YouTube Dislike, only when switched on in Settings; portrait page only). */
+    private var dislikes = ""
+    private var rydJob: kotlinx.coroutines.Job? = null
+    private fun loadDislikes(url: String, live: Boolean) {
+        rydJob?.cancel(); dislikes = ""
+        if (live || !Prefs.showDislikes) return
+        rydJob = a.lifecycleScope.launch {
+            val v = Ryd.votes(url) ?: return@launch
+            if (videoUrl == url) { dislikes = Ryd.label(v); notifyItemChanged(0) }
+        }
+    }
 
     fun bindItem(v: VideoItem) {
         videoUrl = v.url; title = v.title; channel = v.channel; avatar = v.avatar; channelUrl = v.channelUrl
@@ -74,6 +88,7 @@ class WatchHeaderAdapter(private val a: AppCompatActivity, private val cb: Callb
         desc = if (d.type() == Description.Type.HTML) HtmlCompat.fromHtml(d.content().orEmpty(), HtmlCompat.FROM_HTML_MODE_LEGACY).trim()
         else android.text.SpannableString(d.content().orEmpty()).also { android.text.util.Linkify.addLinks(it, android.text.util.Linkify.WEB_URLS) }
         desc = linkTimestamps(desc, if (live) 0 else i.duration * 1000L)
+        if (dislikes.isEmpty()) loadDislikes(i.url, live)
         notifyItemChanged(0)
     }
 
@@ -148,6 +163,15 @@ class WatchHeaderAdapter(private val a: AppCompatActivity, private val cb: Callb
         v.findViewById<ImageView>(R.id.btnDislike).setColorFilter(rateColor(a, r == Likes.DISLIKE, R.color.text1))
         v.findViewById<View>(R.id.btnLike).setOnClickListener { cb.rate(Likes.LIKE) }
         v.findViewById<View>(R.id.btnDislike).setOnClickListener { cb.rate(Likes.DISLIKE) }
+        v.findViewById<TextView>(R.id.dislikeCount).apply {
+            text = dislikes; visibility = if (dislikes.isEmpty()) View.GONE else View.VISIBLE
+            contentDescription = "ไม่ชอบ $dislikes ${Ryd.CREDIT}"
+            setOnClickListener {
+                androidx.appcompat.app.AlertDialog.Builder(a).setTitle("จำนวนไม่ชอบ $dislikes")
+                    .setMessage("ตัวเลข${Ryd.CREDIT} (returnyoutubedislike.com) ไม่ใช่ตัวเลขจริงจาก YouTube ปิดได้ที่ การตั้งค่า › ความเป็นส่วนตัวและประวัติ")
+                    .setPositiveButton("ตกลง", null).show()
+            }
+        }
     }
 
     private companion object { const val CHAPTER = "chapter" }

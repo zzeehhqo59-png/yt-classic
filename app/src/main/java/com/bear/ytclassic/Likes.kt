@@ -49,4 +49,6 @@ object Likes {
 
     @Volatile var version = 0L
         private set
+    /** 6.3.9: after a backup restore wrote the table directly. */
+    fun changedOutside() { version++; Recommender.invalidate() }
 }

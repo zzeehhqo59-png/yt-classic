@@ -22,7 +22,9 @@ class SeriesActivity : YtActivity() {
     }
 
     private val vm: SeriesViewModel by viewModels()
-    private val hero = SeriesHeroAdapter({ vm.ui.value }, onPlay = { play(null) })
+    private val hero = SeriesHeroAdapter({ vm.ui.value }, onPlay = { play(null) }, onShuffle = { shuffle() },
+        onSave = { toggleSaved() }, onDownloadAll = { downloadAll() })
+    private val url get() = intent.getStringExtra("url").orEmpty()
     private val episodes = EpisodeAdapter { _, index -> play(index) }
     private var boundEps: List<VideoItem> = emptyList()
 
@@ -66,6 +68,30 @@ class SeriesActivity : YtActivity() {
             episodes.set(st.episodes)
         }
         hero.notifyItemChanged(0)
+    }
+
+    private fun toggleSaved() {
+        val was = vm.ui.value.saved
+        vm.toggleSaved(url)
+        Toast.makeText(this, if (was) "เลิกบันทึกเพลย์ลิสต์แล้ว" else "บันทึกไว้ที่ แท็บคุณ > เพลย์ลิสต์", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun shuffle() {
+        lifecycleScope.launch {
+            vm.fillForPlayback()
+            val st = vm.ui.value
+            val name = st.title.ifBlank { intent.getStringExtra("title").orEmpty() }.ifBlank { null }
+            val first = ShufflePlay.start(st.episodes, name)
+            if (first == null) Toast.makeText(this@SeriesActivity, "ไม่มีตอนที่เล่นได้", Toast.LENGTH_SHORT).show()
+            else openVideo(first)
+        }
+    }
+
+    private fun downloadAll() {
+        lifecycleScope.launch {
+            vm.fillForPlayback()
+            PlaylistDownload.start(this@SeriesActivity, lifecycleScope, vm.ui.value.episodes)
+        }
     }
 
     private fun play(episodeIndex: Int?) {

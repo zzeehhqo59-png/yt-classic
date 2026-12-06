@@ -33,6 +33,11 @@ object ShortsMenu {
             dlg.dismiss()
             Downloads.start(c, item)
         }
+        v.findViewById<View>(R.id.menuOpenElsewhere).setOnClickListener {
+            dlg.dismiss()
+            runCatching { ShortsPlayback.pause() }
+            c.openElsewhere(ShortsLogic.shareUrl(item.url))
+        }
         v.findViewById<View>(R.id.menuClear).setOnClickListener {
             dlg.dismiss()
             actions.hideUi()

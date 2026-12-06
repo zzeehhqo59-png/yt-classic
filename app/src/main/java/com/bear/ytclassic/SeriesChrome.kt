@@ -12,6 +12,9 @@ import coil3.request.crossfade
 class SeriesHeroAdapter(
     private val state: () -> SeriesUi,
     private val onPlay: () -> Unit,
+    private val onShuffle: () -> Unit = {},
+    private val onSave: () -> Unit = {},
+    private val onDownloadAll: () -> Unit = {},
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
     override fun getItemCount() = 1
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = object : RecyclerView.ViewHolder(
@@ -29,6 +32,15 @@ class SeriesHeroAdapter(
         val play = v.findViewById<TextView>(R.id.btnPlay)
         play.text = SeriesEpisodes.playLabel(st.resume)
         play.setOnClickListener { onPlay() }
+        // 6.3.9: สุ่มเล่น / บันทึกเพลย์ลิสต์ / ดาวน์โหลดทั้งหมด
+        v.findViewById<View>(R.id.heroActions).visibility = if (st.episodes.isEmpty()) View.GONE else View.VISIBLE
+        v.findViewById<View>(R.id.btnShuffle).setOnClickListener { onShuffle() }
+        v.findViewById<TextView>(R.id.btnSave).apply {
+            text = if (st.saved) "บันทึกแล้ว" else "บันทึก"
+            setCompoundDrawablesRelativeWithIntrinsicBounds(0, if (st.saved) R.drawable.ic_bookmark else R.drawable.ic_bookmark_border, 0, 0)
+            setOnClickListener { onSave() }
+        }
+        v.findViewById<View>(R.id.btnDownloadAll).setOnClickListener { onDownloadAll() }
     }
 }
 

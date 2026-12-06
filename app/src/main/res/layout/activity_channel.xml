@@ -6,6 +6,7 @@
     <TextView android:id="@+id/barTitle" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="8dp"
         android:maxLines="1" android:ellipsize="end" android:textColor="@color/text1" android:textSize="18sp"/>
     <ImageButton android:id="@+id/btnSearch" android:layout_width="48dp" android:layout_height="48dp" android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_search" android:contentDescription="@string/search"/>
+    <ImageButton android:id="@+id/btnShare" android:layout_width="48dp" android:layout_height="48dp" android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_share" android:contentDescription="แชร์ช่อง"/>
   </LinearLayout>
   <include android:id="@+id/header" layout="@layout/item_channel_header" android:layout_width="match_parent" android:layout_height="wrap_content"/>
   <com.google.android.material.tabs.TabLayout

@@ -10,7 +10,7 @@ import java.util.Locale
  */
 object LibraryModel {
     /** Rows with a ⋮ (rename / delete): only playlists the user created. */
-    fun hasMenu(r: Row): Boolean = r.editable && r.kind == Kind.PLAYLIST && r.playlistId != null
+    fun hasMenu(r: Row): Boolean = (r.editable && r.kind == Kind.PLAYLIST && r.playlistId != null) || (r.kind == Kind.SAVED && r.url != null)
 
     /** ALL is the first chip; it is the sort dropdown, so its label is the current [Sort]. */
     enum class Filter(val label: String) {
@@ -32,9 +32,11 @@ object LibraryModel {
         return Comparator { a, b -> c.compare(a.trim(), b.trim()) }
     }
 
-    enum class Kind { WATCH_LATER, LIKED, PLAYLIST, DOWNLOADS, CREATE }
+    enum class Kind { WATCH_LATER, LIKED, PLAYLIST, DOWNLOADS, CREATE, SAVED }
 
     data class PlaylistInfo(val id: Long, val name: String, val count: Int, val cover: String?, val latest: Long)
+    /** 6.3.9 a YouTube playlist saved by reference. */
+    data class SavedInfo(val url: String, val title: String, val owner: String?, val count: Long, val cover: String?, val savedAt: Long)
     data class DownloadInfo(val id: Long, val cover: String?, val audioOnly: Boolean, val created: Long)
 
     data class Snapshot(
@@ -47,6 +49,7 @@ object LibraryModel {
         val downloads: List<DownloadInfo> = emptyList(),
         val subscriptions: Int = 0,
         val watchedCount: Int = 0,
+        val saved: List<SavedInfo> = emptyList(),
     )
 
     data class Row(
@@ -58,6 +61,8 @@ object LibraryModel {
         val latest: Long = 0,
         /** Has a ⋮ to rename/delete it (user playlists only). */
         val editable: Boolean = false,
+        /** SAVED rows: the YouTube playlist URL. */
+        val url: String? = null,
     )
 
     const val EMPTY = "ยังว่าง"
@@ -65,7 +70,7 @@ object LibraryModel {
     fun filters(s: Snapshot): List<Filter> = buildList {
         add(Filter.ALL)
         if (s.downloads.isNotEmpty()) add(Filter.DOWNLOADED)
-        if (s.playlists.isNotEmpty()) add(Filter.PLAYLISTS)
+        if (s.playlists.isNotEmpty() || s.saved.isNotEmpty()) add(Filter.PLAYLISTS)
         if (s.downloads.any { it.audioOnly }) add(Filter.MUSIC)
     }
 
@@ -78,7 +83,8 @@ object LibraryModel {
         val liked = Row(Kind.LIKED, "วิดีโอที่ชอบ", videos(s.likedCount), s.likedCover, latest = s.likedLatest)
         val mine = s.playlists.map { Row(Kind.PLAYLIST, it.name, videos(it.count), it.cover, it.id, it.latest, editable = true) }
         val create = Row(Kind.CREATE, "สร้างเพลย์ลิสต์ใหม่", "เก็บไว้ในเครื่องนี้", null)
-        val collections = listOf(watchLater, liked) + mine
+        val saved = s.saved.map { Row(Kind.SAVED, it.title.ifBlank { "เพลย์ลิสต์" }, savedMeta(it), it.cover, latest = it.savedAt, url = it.url) }
+        val collections = listOf(watchLater, liked) + mine + saved
         return when (filter) {
             Filter.ALL -> {
                 val newest = s.downloads.maxByOrNull { it.created }
@@ -114,4 +120,7 @@ object LibraryModel {
     fun profileLine(s: Snapshot): String = "ติดตาม ${s.subscriptions} ช่อง"
 
     private fun videos(n: Int) = if (n > 0) "$n วิดีโอ" else EMPTY
+
+    fun savedMeta(s: SavedInfo): String = listOfNotNull(s.owner?.takeIf { it.isNotBlank() }, if (s.count > 0) "${s.count} วิดีโอ" else null)
+        .joinToString(" · ").ifEmpty { "เพลย์ลิสต์ YouTube" }
 }

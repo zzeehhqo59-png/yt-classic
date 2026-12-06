@@ -20,6 +20,9 @@ data class SeriesUi(
     val loading: Boolean = false,
     val loadingMore: Boolean = false,
     val error: String? = null,
+    /** 6.3.9: video count from the playlist page (-1 = unknown) and whether it is in "เพลย์ลิสต์ที่บันทึกไว้". */
+    val count: Long = -1,
+    val saved: Boolean = false,
 )
 
 /** One playlist shown as a series: hero, play/resume button and numbered episodes. */
@@ -41,12 +44,28 @@ class SeriesViewModel : ViewModel() {
                 val name = runCatching { p.extractor.name }.getOrNull() ?: title
                 val owner = pe?.let { runCatching { it.uploaderName }.getOrNull() }
                 val thumb = pe?.let { runCatching { it.thumbnails.pick(720) }.getOrNull() } ?: items.firstOrNull()?.thumb
-                _ui.value = SeriesUi(name, owner, thumb, items, resumeOf(items), loading = false)
+                val count = pe?.let { runCatching { it.streamCount }.getOrNull() } ?: -1L
+                val saved = withContext(Dispatchers.IO) {
+                    runCatching { SavedPlaylists.refresh(playlistUrl, name, owner, thumb, count); SavedPlaylists.isSaved(playlistUrl) }.getOrDefault(false)
+                }
+                _ui.value = SeriesUi(name, owner, thumb, items, resumeOf(items), loading = false, count = count, saved = saved)
             } catch (e: CancellationException) { throw e
             } catch (e: Throwable) {
                 ProblemLog.failure(ProblemLogFormat.KIND_LOAD, "เพลย์ลิสต์ (ซีรีส์)", e)
                 _ui.value = _ui.value.copy(loading = false, error = Errors.list(e))
             }
+        }
+    }
+
+    /** 6.3.9 บันทึก / เลิกบันทึกเพลย์ลิสต์ (reference only: no videos are copied). */
+    fun toggleSaved(playlistUrl: String) {
+        val st = _ui.value
+        viewModelScope.launch {
+            val now = withContext(Dispatchers.IO) {
+                if (st.saved) { SavedPlaylists.remove(playlistUrl); false }
+                else { SavedPlaylists.save(playlistUrl, st.title, st.owner, st.thumb, st.count); true }
+            }
+            _ui.value = _ui.value.copy(saved = now)
         }
     }
 

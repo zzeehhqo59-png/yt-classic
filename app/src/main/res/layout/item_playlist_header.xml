@@ -18,6 +18,20 @@
       <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="เล่นทั้งหมด"
           android:textColor="#0F0F0F" android:textSize="14sp" android:textStyle="bold"/>
     </LinearLayout>
+    <LinearLayout android:id="@+id/plTools" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:orientation="horizontal" android:visibility="gone">
+      <LinearLayout android:id="@+id/btnShuffleAll" android:layout_width="0dp" android:layout_weight="1" android:layout_height="40dp" android:orientation="horizontal" android:layout_marginEnd="4dp"
+          android:gravity="center" android:background="@drawable/bg_play_tool" android:foreground="?attr/selectableItemBackground" android:clickable="true" android:focusable="true">
+        <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_shuffle" app:tint="#FFFFFF" android:importantForAccessibility="no"/>
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="สุ่มเล่น"
+            android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold"/>
+      </LinearLayout>
+      <LinearLayout android:id="@+id/btnDownloadAll" android:layout_width="0dp" android:layout_weight="1" android:layout_height="40dp" android:orientation="horizontal" android:layout_marginStart="4dp"
+          android:gravity="center" android:background="@drawable/bg_play_tool" android:foreground="?attr/selectableItemBackground" android:clickable="true" android:focusable="true">
+        <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_download" app:tint="#FFFFFF" android:importantForAccessibility="no"/>
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="ดาวน์โหลด"
+            android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold"/>
+      </LinearLayout>
+    </LinearLayout>
     <com.google.android.material.chip.ChipGroup android:id="@+id/filters" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:layout_marginTop="12dp" android:visibility="gone" app:singleSelection="true" app:selectionRequired="true" app:chipSpacingHorizontal="8dp"/>
   </LinearLayout>

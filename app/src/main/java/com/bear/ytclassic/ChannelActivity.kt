@@ -46,6 +46,10 @@ class ChannelActivity : YtActivity() {
         findViewById<TextView>(R.id.barTitle).text = intent.getStringExtra("name").orEmpty()
         findViewById<View>(R.id.btnBack).setOnClickListener { if (!WatchLayer.consumeBack(this)) finish() }
         findViewById<View>(R.id.btnSearch).setOnClickListener { startActivity(Intent(this, SearchActivity::class.java)) }
+        findViewById<View>(R.id.btnShare).setOnClickListener {
+            val ch = vm.ui.value.channel
+            channelShareSheet(ch?.url?.takeIf { it.isNotBlank() } ?: url, ch?.name ?: intent.getStringExtra("name").orEmpty())
+        }
         tabLayout = findViewById(R.id.tabLayout)
         pager = findViewById(R.id.pager)
         pager.offscreenPageLimit = 1

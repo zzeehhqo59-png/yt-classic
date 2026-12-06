@@ -38,7 +38,7 @@ object Downloads {
         val created: Long = 0,
     ) {
         val percent get() = if (total > 0) (done * 100 / total).toInt().coerceIn(0, 100) else 0
-        val quality get() = if (audioOnly) "เสียง m4a" else "${height}p"
+        val quality get() = if (audioOnly) "เสียง m4a" else if (height <= 0) "สูงสุด" else "${height}p"
         fun video() = VideoItem(url = url, title = title, channel = channel, channelUrl = null, thumb = thumb, avatar = null, durationSec = durationSec,
             views = -1, age = "", live = false, upcoming = false, members = false, scheduledEpochMs = 0)
     }
@@ -63,6 +63,20 @@ object Downloads {
 
     fun all(): List<Dl> = Db.r.rawQuery("SELECT $COLS FROM downloads ORDER BY id DESC", null).use { c -> buildList { while (c.moveToNext()) add(read(c)) } }
     fun get(id: Long): Dl? = Db.r.rawQuery("SELECT $COLS FROM downloads WHERE id=?", arrayOf("$id")).use { c -> if (c.moveToFirst()) read(c) else null }
+    /** 6.3.9: rows paused as "รอ Wi-Fi" go back to the queue; returns the first id (-1 = none). */
+    fun requeueWaiting(waitText: String): Long {
+        val ids = Db.r.rawQuery("SELECT id FROM downloads WHERE status=$PAUSED AND error=? ORDER BY id", arrayOf(waitText)).use { c ->
+            buildList { while (c.moveToNext()) add(c.getLong(0)) }
+        }
+        ids.forEach { id -> update(id) { put("status", QUEUED); put("error", null as String?) } }
+        return ids.firstOrNull() ?: -1L
+    }
+
+    /** 6.3.9: everything still queued waits for Wi-Fi (service saw mobile data with "เฉพาะ Wi-Fi"). */
+    fun parkQueued(waitText: String) {
+        Db.w.update("downloads", ContentValues().apply { put("status", PAUSED); put("error", waitText) }, "status=$QUEUED", null); bump()
+    }
+
     fun next(): Dl? = Db.r.rawQuery("SELECT $COLS FROM downloads WHERE status=$QUEUED ORDER BY id LIMIT 1", null).use { c -> if (c.moveToFirst()) read(c) else null }
     fun active(): Int = Db.r.rawQuery("SELECT COUNT(*) FROM downloads WHERE status IN ($QUEUED,$RUNNING,$MERGING)", null).use { it.moveToFirst(); it.getInt(0) }
     fun rows(): List<DlLogic.Row> = all().map { DlLogic.Row(it.id, it.url, it.audioOnly, it.height, it.status, it.total) }
@@ -75,6 +89,24 @@ object Downloads {
         bump(); return id
     }
 
+    /** 6.3.9 playlist download: queue all in one transaction (or park them as "รอ Wi-Fi"); returns the first id. */
+    fun addAll(list: List<VideoItem>, audioOnly: Boolean, height: Int, waitWifi: Boolean): Long {
+        var first = -1L
+        Db.w.beginTransaction()
+        try {
+            for (v in list) {
+                val id = Db.w.insert("downloads", null, ContentValues().apply {
+                    put("url", v.url); put("title", v.title); put("channel", v.channel); put("thumb", v.thumb); put("duration", v.durationSec)
+                    put("audio_only", if (audioOnly) 1 else 0); put("height", height); put("created", System.currentTimeMillis())
+                    put("status", if (waitWifi) PAUSED else QUEUED); if (waitWifi) put("error", DlNetwork.WAIT)
+                })
+                if (first < 0) first = id
+            }
+            Db.w.setTransactionSuccessful()
+        } finally { Db.w.endTransaction() }
+        bump(); return first
+    }
+
     fun update(id: Long, notify: Boolean = true, block: ContentValues.() -> Unit) {
         Db.w.update("downloads", ContentValues().apply(block), "id=?", arrayOf("$id")); if (notify) bump()
     }
@@ -83,9 +115,13 @@ object Downloads {
     fun parts(c: Context, id: Long) = listOf(File(tmpDir(c), "$id.v.part"), File(tmpDir(c), "$id.a.part"))
 
     fun delete(c: Context, id: Long) {
-        get(id)?.file?.let { DeviceSave.removeStored(c, it) }
+        val d = get(id)
+        d?.file?.let { DeviceSave.removeStored(c, it) }
         parts(c, id).forEach { it.delete() }
         Db.w.delete("downloads", "id=?", arrayOf("$id")); bump()
+        // 6.3.9: saved captions go with the last download of that video
+        if (d != null && Db.r.rawQuery("SELECT 1 FROM downloads WHERE url=? LIMIT 1", arrayOf(d.url)).use { !it.moveToFirst() })
+            runCatching { SubtitleFiles.delete(c, d.url) }
     }
 
     fun fixInterrupted() {
@@ -123,11 +159,20 @@ object Downloads {
     private fun videoOnly(info: StreamInfo) = info.videoOnlyStreams.filter { prog(it) && it.format == MediaFormat.MPEG_4 && (it.codec ?: "").startsWith("avc") && h(it) > 0 }
 
     fun pick(info: StreamInfo, height: Int): Pair<VideoStream, AudioStream?>? {
+        exact(info, height)?.let { return it }
+        // 6.3.9 playlist downloads queue a height cap (0 = highest): closest height at or below it
+        val a = bestAudio(info)
+        val hs = muxed(info).map { h(it) } + (if (a != null) videoOnly(info).map { h(it) } else emptyList())
+        DlLogic.capHeight(hs, height)?.let { cap -> exact(info, cap)?.let { return it } }
+        return muxed(info).maxByOrNull { h(it) }?.let { it to null }
+    }
+    private fun exact(info: StreamInfo, height: Int): Pair<VideoStream, AudioStream?>? {
         muxed(info).filter { h(it) == height }.firstOrNull()?.let { return it to null }
         val a = bestAudio(info)
         if (a != null) videoOnly(info).filter { h(it) == height }.maxByOrNull { it.bitrate }?.let { return it to a }
-        return muxed(info).maxByOrNull { h(it) }?.let { it to null }
+        return null
     }
+    fun heightOf(v: VideoStream) = h(v)
 
     data class Option(val label: String, val height: Int, val audio: Boolean)
     fun options(info: StreamInfo): List<Option> {
@@ -300,10 +345,16 @@ object Downloads {
                     .setNegativeButton("ยกเลิก", null).show()
             }
             DlLogic.Dup.FailedSame -> resetAndStart(c, hit.id)
-            DlLogic.Dup.None -> {
+            DlLogic.Dup.None -> DlNetwork.check(c) { waitWifi ->
                 val id = add(item, o.audio, o.height)
-                DownloadService.send(c, DownloadService.ACTION_START, id)
-                Toast.makeText(c, "เริ่มดาวน์โหลดแล้ว ดูได้ที่ แท็บคุณ > การดาวน์โหลด", Toast.LENGTH_SHORT).show()
+                if (waitWifi) {
+                    setStatus(id, PAUSED, DlNetwork.WAIT)
+                    Toast.makeText(c, "จะดาวน์โหลดเมื่อเปิดแอปตอนมี Wi-Fi", Toast.LENGTH_LONG).show()
+                } else {
+                    DlNetwork.allowOnce(id)
+                    DownloadService.send(c, DownloadService.ACTION_START, id)
+                    Toast.makeText(c, "เริ่มดาวน์โหลดแล้ว ดูได้ที่ แท็บคุณ > การดาวน์โหลด", Toast.LENGTH_SHORT).show()
+                }
             }
         }
     }
